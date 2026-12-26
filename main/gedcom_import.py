@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 
 from .editing import edit
 from .gedcom import (
@@ -89,11 +90,11 @@ def import_gedcom(
     report = Report()
     try:
         records = parse(data)
-        _check_header(records[0])
+        gramps = _check_header(records[0])
     except GedcomError as error:
         report.errors.append(str(error))
         return report
-    plan = _Reader(records, report).read()
+    plan = _Reader(records, report, gramps=gramps).read()
     if report.errors:
         return report
     try:
@@ -126,21 +127,27 @@ def import_gedcom(
     return report
 
 
-def _check_header(header: Node) -> None:
+def _check_header(header: Node) -> bool:
     gedcom = header.take("GEDC")
     if gedcom is None or not gedcom.take_value("VERS").startswith("5.5"):
         raise GedcomError(_("Only GEDCOM 5.5 and 5.5.1 are supported."))
     if header.take_value("CHAR").upper() not in ("UTF-8", "UTF8", "ASCII"):
         raise GedcomError(_("Only UTF-8 files are supported."))
+    # Gramps omits marriage events for families it treats as married, so its
+    # exports need co-parents to get an inferred marriage. Other exporters can
+    # write unrelated co-parents, so their families stay as they are.
+    return header.take_value("SOUR").strip() == "Gramps"
 
 
 class _Reader:
-    def __init__(self, records: list[Node], report: Report) -> None:
+    def __init__(self, records: list[Node], report: Report, *, gramps: bool) -> None:
         self.records = records
         self.report = report
+        self.gramps = gramps
         self.plan = Plan()
         self.individuals: dict[str, Node] = {}
         self.families: dict[str, Family] = {}
+        self.inferred_marriages = 0
 
     def read(self) -> Plan:
         self._index()
@@ -162,6 +169,17 @@ class _Reader:
             )
             self.plan.links.append((place, link))
         self._unused()
+        if self.inferred_marriages:
+            self.report.notices.append(
+                ngettext(
+                    "%(count)s family with no marriage or partnership in this "
+                    "Gramps export was inferred to be an undated marriage.",
+                    "%(count)s families with no marriage or partnership in this "
+                    "Gramps export were inferred to be undated marriages.",
+                    self.inferred_marriages,
+                )
+                % {"count": self.inferred_marriages}
+            )
         self.report.counts.update(
             people=len(self.plan.people),
             events=len(self.plan.events),
@@ -434,6 +452,7 @@ class _Reader:
         marriage = family.node.take("MARR")
         divorce = family.node.take("DIV")
         separation = None if divorce else _take_event(family.node, SEPARATION_EVENT)
+        inferred = False
         if marriage or divorce:
             kind = Partnership.Kind.MARRIAGE
             start, end = marriage, divorce or separation
@@ -441,16 +460,20 @@ class _Reader:
             start = _take_event(family.node, PARTNERSHIP_EVENT)
             kind, end = Partnership.Kind.PARTNERSHIP, separation
             if start is None and end is None:
-                message = _(
-                    "%(xref)s: it does not say whether the two were married or "
-                    "partners, so no partnership is recorded."
-                ) % {"xref": xref}
-                # Without children, nothing else would connect the two.
-                if family.children:
-                    self.report.notices.append(message)
+                if self.gramps:
+                    kind = Partnership.Kind.MARRIAGE
+                    inferred = True
                 else:
-                    self.report.losses.append(message)
-                return
+                    message = _(
+                        "%(xref)s: it does not say whether the two were married or "
+                        "partners, so no partnership is recorded."
+                    ) % {"xref": xref}
+                    # Without children, nothing else would connect the two.
+                    if family.children:
+                        self.report.notices.append(message)
+                    else:
+                        self.report.losses.append(message)
+                    return
         start_date = self._union_date(xref, start)
         end_date = self._union_date(xref, end)
         if end is not None and end_date == NO_DATE:
@@ -475,6 +498,8 @@ class _Reader:
             end_day=end_date[2],
         )
         self.plan.partnerships.append((xref, partnership))
+        if inferred:
+            self.inferred_marriages += 1
 
     def _union_date(self, xref: str, node: Node | None) -> Date:
         if node is None:

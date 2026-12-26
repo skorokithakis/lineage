@@ -871,6 +871,11 @@ msgstr "%(xref)s: το %(parent)s είναι και βιολογικός και 
 msgid "%(xref)s: it does not say whether the two were married or partners, so no partnership is recorded."
 msgstr "%(xref)s: δεν αναφέρει αν οι δύο ήταν παντρεμένοι ή σύντροφοι, οπότε δεν καταγράφεται σχέση συντρόφων."
 
+msgid "%(count)s family with no marriage or partnership in this Gramps export was inferred to be an undated marriage."
+msgid_plural "%(count)s families with no marriage or partnership in this Gramps export were inferred to be undated marriages."
+msgstr[0] "%(count)s οικογένεια χωρίς γάμο ή σχέση συντρόφων σε αυτή την εξαγωγή Gramps συμπεράθηκε ότι ήταν γάμος χωρίς ημερομηνία."
+msgstr[1] "%(count)s οικογένειες χωρίς γάμο ή σχέση συντρόφων σε αυτή την εξαγωγή Gramps συμπεράθηκε ότι ήταν γάμοι χωρίς ημερομηνία."
+
 msgid "%(xref)s: that the union ended cannot be kept without a date."
 msgstr "%(xref)s: δεν μπορεί να διατηρηθεί ότι η ένωση έληξε χωρίς ημερομηνία."
 

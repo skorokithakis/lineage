@@ -64,7 +64,7 @@ The import:
 
 Things to check after an import:
 
-- A partnership is recorded only if the family has a marriage or divorce, or a custom event named `Partnership` or `Separation`. Sharing children is not enough. Each family without such an event is listed, so that you can add the partnership in Gramps or in the admin. Gramps does not write its family relationship type to GEDCOM, so "married" without a marriage event is lost. If such a family also has no children, the import needs `--accept-losses`.
+- Lineage uses marriage, divorce, `Partnership` and `Separation` events to identify relationships. Gramps omits the family relationship type from GEDCOM. For Gramps exports (`SOUR Gramps` in the header) only, Lineage assumes an undated marriage for each couple without one of these events, even if they have no children. The preview gives the total. Check for unmarried couples after import. For other exports, Lineage lists each such family without recording a partnership. If the family has no children, the import needs `--accept-losses`.
 - Qualified dates (about, estimated, calculated, before, after, ranges, other calendars) are kept in the event's "date as written" field, such as `ABT 1900`, with the date fields left empty. The export writes the text back as the date. An event has either date fields or a written date, so clear the text when you enter an exact date. Descriptions are never read as dates.
 - An adoption naming a parent that the family does not have stops the import. This includes `BOTH` in a family with one parent, which Gramps may write: fix the relationship in Gramps first.
 - Union dates have no description to keep such text in. They are dropped, and the import needs `--accept-losses`.

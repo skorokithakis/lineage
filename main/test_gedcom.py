@@ -60,8 +60,9 @@ GRAMPS = """0 @I1@ INDI
 """
 
 
-def document(body: str) -> bytes:
-    return f"{HEADER}{body}0 TRLR\n".encode()
+def document(body: str, *, source: str = "Gramps") -> bytes:
+    header = HEADER.replace("1 SOUR Gramps", f"1 SOUR {source}")
+    return f"{header}{body}0 TRLR\n".encode()
 
 
 def tree() -> dict[str, Any]:
@@ -177,22 +178,123 @@ class GedcomTests(TestCase):
         self.assertEqual(report.losses, [])
         self.assertEqual(tree(), before)
 
-    def test_shared_children_do_not_make_partners(self) -> None:
+    def test_shared_children_do_not_make_partners_in_other_exports(self) -> None:
         body = GRAMPS.replace("1 MARR\n2 DATE MAR 1975\n1 DIV Y\n2 DATE 1990\n", "")
-        report = import_gedcom(document(body), self.user)
+        report = import_gedcom(document(body, source="Other"), self.user)
         self.assertTrue(report.imported, report)
         self.assertFalse(Partnership.objects.exists())
         self.assertEqual(len(tree()["links"]), 2)
-        self.assertTrue(any("no partnership" in note for note in report.notices))
+        self.assertEqual(
+            [note for note in report.notices if "no partnership" in note],
+            [
+                (
+                    "@F1@: it does not say whether the two were married or partners, "
+                    "so no partnership is recorded."
+                )
+            ],
+        )
 
-    def test_childless_family_without_a_relationship_needs_consent(self) -> None:
+    def test_childless_family_without_a_relationship_needs_consent_in_other_exports(
+        self,
+    ) -> None:
         body = (
             "0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n"
             "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n"
         )
-        report = import_gedcom(document(body), self.user)
+        report = import_gedcom(document(body, source="Other"), self.user)
         self.assertFalse(report.imported)
         self.assertEqual(len(report.losses), 1)
+
+    def test_gramps_infers_undated_marriages_with_one_summary(self) -> None:
+        body = (
+            "0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n"
+            "0 @I3@ INDI\n1 FAMC @F1@\n"
+            "0 @I4@ INDI\n1 FAMS @F2@\n0 @I5@ INDI\n1 FAMS @F2@\n"
+            "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I3@\n"
+            "0 @F2@ FAM\n1 HUSB @I4@\n1 WIFE @I5@\n"
+        )
+        report = import_gedcom(document(body), self.user)
+        self.assertTrue(report.imported, report)
+        self.assertEqual(report.losses, [])
+        self.assertEqual(len(report.notices), 1)
+        self.assertIn("2 families", report.notices[0])
+        self.assertIn("inferred to be undated marriages", report.notices[0])
+        unions = list(Partnership.objects.values_list("kind"))
+        self.assertEqual(unions, [("marriage",), ("marriage",)])
+        for union in Partnership.objects.all():
+            self.assertEqual(
+                (
+                    union.start_year,
+                    union.start_month,
+                    union.start_day,
+                    union.end_year,
+                    union.end_month,
+                    union.end_day,
+                ),
+                (None, None, None, None, None, None),
+            )
+
+    def test_gramps_keeps_explicit_unions_without_inference_summary(self) -> None:
+        cases = {
+            "marriage": (
+                "1 MARR\n2 DATE 1975\n",
+                "marriage",
+                (1975, None, None),
+                (None, None, None),
+            ),
+            "divorce": (
+                "1 DIV Y\n2 DATE 1990\n",
+                "marriage",
+                (None, None, None),
+                (1990, None, None),
+            ),
+            "partnership": (
+                "1 EVEN\n2 TYPE Partnership\n2 DATE 1980\n",
+                "partnership",
+                (1980, None, None),
+                (None, None, None),
+            ),
+            "separation": (
+                "1 EVEN\n2 TYPE Separation\n2 DATE 1995\n",
+                "partnership",
+                (None, None, None),
+                (1995, None, None),
+            ),
+        }
+        for case, (events, kind, start, end) in cases.items():
+            with self.subTest(case):
+                body = (
+                    "0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n"
+                    f"0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n{events}"
+                )
+                report = import_gedcom(document(body), self.user)
+                self.assertTrue(report.imported, report)
+                self.assertEqual(report.notices, [])
+                union = Partnership.objects.get()
+                self.assertEqual(union.kind, kind)
+                self.assertEqual(
+                    (union.start_year, union.start_month, union.start_day), start
+                )
+                self.assertEqual((union.end_year, union.end_month, union.end_day), end)
+                undo(self.user, ChangeSet.objects.first())
+
+    def test_three_biological_parents_are_still_rejected(self) -> None:
+        body = (
+            "0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n"
+            "0 @I3@ INDI\n1 FAMS @F2@\n"
+            "0 @I4@ INDI\n1 FAMC @F1@\n1 FAMC @F2@\n"
+            "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I4@\n"
+            "0 @F2@ FAM\n1 HUSB @I3@\n1 CHIL @I4@\n"
+        )
+        report = import_gedcom(document(body), self.user, accept_losses=True)
+        self.assertFalse(report.imported)
+        self.assertTrue(
+            any("two biological parents" in error for error in report.errors)
+        )
+        self.assertEqual(len(report.notices), 1)
+        self.assertIn("1 family", report.notices[0])
+        self.assertIn("inferred to be an undated marriage", report.notices[0])
+        self.assertFalse(Person.objects.exists())
 
     def test_qualified_dates_never_become_exact(self) -> None:
         qualified = [
@@ -593,12 +695,46 @@ class GedcomImportViewTests(TestCase):
             import_gedcom(b"0 HEAD\n", self.administrator).errors,
             ["The file is incomplete: it needs HEAD first and TRLR last."],
         )
+        inferred = (
+            "0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n"
+            "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n"
+        )
+        inferred_plural = (
+            "0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n"
+            "0 @I3@ INDI\n1 FAMS @F2@\n0 @I4@ INDI\n1 FAMS @F2@\n"
+            "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n"
+            "0 @F2@ FAM\n1 HUSB @I3@\n1 WIFE @I4@\n"
+        )
+        english_inferred = import_gedcom(
+            document(inferred), self.administrator, dry_run=True
+        )
+        self.assertIn("1 family", english_inferred.notices[0])
+        self.assertIn("inferred to be an undated marriage", english_inferred.notices[0])
+        english_plural = import_gedcom(
+            document(inferred_plural), self.administrator, dry_run=True
+        )
+        self.assertIn("2 families", english_plural.notices[0])
+        self.assertIn("inferred to be undated marriages", english_plural.notices[0])
         with translation.override("el"):
             greek = import_gedcom(document(body), self.administrator)
             self.assertIn("δεν υποστηρίζεται", greek.losses[0])
             self.assertEqual(
                 import_gedcom(b"0 HEAD\n", self.administrator).errors,
                 ["Το αρχείο είναι ελλιπές: χρειάζεται HEAD πρώτο και TRLR τελευταίο."],
+            )
+            greek_inferred = import_gedcom(
+                document(inferred), self.administrator, dry_run=True
+            )
+            self.assertIn(
+                "συμπεράθηκε ότι ήταν γάμος χωρίς ημερομηνία",
+                greek_inferred.notices[0],
+            )
+            greek_plural = import_gedcom(
+                document(inferred_plural), self.administrator, dry_run=True
+            )
+            self.assertIn(
+                "συμπεράθηκε ότι ήταν γάμοι χωρίς ημερομηνία",
+                greek_plural.notices[0],
             )
         self.client.force_login(self.administrator)
         self.client.post("/i18n/setlang/", {"language": "el"})
