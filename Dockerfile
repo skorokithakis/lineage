@@ -1,9 +1,9 @@
-FROM python:3.15
+FROM python:3.15.3
 ENV PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends swig libssl-dev dpkg-dev && rm -rf /var/lib/apt/lists/*
 
 # Install uv.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 # Copy dependency files.
 ADD pyproject.toml /code/

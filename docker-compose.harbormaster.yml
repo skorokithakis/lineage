@@ -1,0 +1,42 @@
+services:
+  main:
+    build: .
+    command: >
+      bash -c "./manage.py migrate --noinput &&
+               exec /usr/local/bin/uwsgi --chdir=/code/ --ini=/code/misc/dokku/uwsgi.ini"
+    environment:
+      # The password goes into the URL unescaped, and settings.py splits the URL
+      # on "@", so POSTGRES_PASSWORD must be URL-safe (e.g. `openssl rand -hex 32`).
+      # Escaping it here isn't possible with Compose interpolation.
+      - DATABASE_URL=postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+      - REDIS_URL=redis://redis/1
+      - ALLOWED_HOSTS
+      - SECRET_KEY
+      - POSTGRES_PASSWORD
+    ports:
+      - "127.0.0.1:55748:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+  db:
+    image: postgres:19.0
+    stop_signal: SIGINT  # Fast shutdown.
+    environment:
+      - POSTGRES_PASSWORD
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -p 5432 -U postgres"]
+      timeout: 30s
+      interval: 5s
+    restart: unless-stopped
+  redis:
+    image: redis:8.12.2
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+
+volumes:
+  postgres:
