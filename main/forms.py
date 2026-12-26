@@ -1,10 +1,14 @@
 """Forms used by the family browser."""
 
+from collections.abc import Iterator
+from typing import Any
+
 from django import forms
 from django.core.files.uploadedfile import UploadedFile
+from django.forms.models import ModelChoiceIterator
 from django.utils.translation import gettext_lazy as _
 
-from .models import LifeEvent, ParentChild, Partnership, Person
+from .models import LifeEvent, ParentChild, Partnership, Person, person_sort_key
 
 SEX_CHOICES = [("", _("Not specified")), *Person.Sex.choices]
 MAX_GEDCOM_UPLOAD_SIZE = 5 * 1024 * 1024
@@ -86,8 +90,29 @@ class PartnershipRelativeForm(PersonForm):
     )
 
 
+class PersonSelectWidget(forms.Select):
+    def __init__(self, attrs: dict[str, Any] | None = None) -> None:
+        super().__init__(attrs={"data-person-select": True, **(attrs or {})})
+
+
+class PersonChoiceIterator(ModelChoiceIterator):
+    def __iter__(self) -> Iterator[Any]:
+        if self.field.empty_label is not None:
+            yield ("", self.field.empty_label)
+        for person in sorted(self.queryset, key=person_sort_key):
+            yield self.choice(person)
+
+
+class PersonChoiceField(forms.ModelChoiceField):
+    widget = PersonSelectWidget
+    iterator = PersonChoiceIterator
+
+    def label_from_instance(self, obj: Person) -> str:
+        return obj.sort_name
+
+
 class ExistingPersonForm(forms.Form):
-    person = forms.ModelChoiceField(
+    person = PersonChoiceField(
         queryset=Person.objects.none(), label=_("Existing person")
     )
 

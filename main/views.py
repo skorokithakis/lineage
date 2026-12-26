@@ -54,6 +54,7 @@ from .models import (
     Partnership,
     Person,
     User,
+    person_sort_key,
 )
 
 
@@ -1114,7 +1115,7 @@ def relationships(request: HttpRequest) -> HttpResponse:
     if source is not None and target is not None:
         relationship = describe_relationship(graph, source, target)
     context = {
-        "people": list(graph.people.values()),
+        "people": sorted(graph.people.values(), key=person_sort_key),
         "from_id": from_id if source is not None else "",
         "to_id": to_id if target is not None else "",
         "source": source,
@@ -1177,7 +1178,7 @@ def timeline(request: HttpRequest) -> HttpResponse:
         {"year": year, "events": dated[year]} for year in sorted(dated)
     ]
     context = {
-        "people": list(graph.people.values()),
+        "people": sorted(graph.people.values(), key=person_sort_key),
         "person_id": person_id,
         "branch_id": branch_id,
         "year_groups": year_groups,

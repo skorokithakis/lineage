@@ -25,6 +25,9 @@
         panelContent: panelContent,
         labels: labels,
         urlTemplate: canvas.dataset.panelUrl,
+        onLoad: function () {
+            globalThis.LineagePersonSelect.init(panelContent);
+        },
     });
 
     const SVG_NS = "http://www.w3.org/2000/svg";

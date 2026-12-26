@@ -113,6 +113,22 @@ class Person(TreeRecord):
         name = " ".join(part for part in (self.given_name, self.surname) if part)
         return name or str(_("Unknown person"))
 
+    # Only person dropdowns show surname first, so long lists are easy to scan.
+    # Everywhere else keeps the given-name-first form from __str__ by choice.
+    @property
+    def sort_name(self) -> str:
+        name = " ".join(part for part in (self.surname, self.given_name) if part)
+        return name or str(_("Unknown person"))
+
+
+def person_sort_key(person: Person) -> tuple[bool, str, str, str]:
+    return (
+        not person.surname,
+        person.surname.casefold(),
+        person.given_name.casefold(),
+        person.id,
+    )
+
 
 class LifeEvent(TreeRecord):
     class Kind(models.TextChoices):

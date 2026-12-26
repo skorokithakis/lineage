@@ -4,6 +4,7 @@
     function createProfilePanelLoader(options) {
         const panelContent = options.panelContent;
         const labels = options.labels || {};
+        const onLoad = options.onLoad;
         let sequence = 0;
         let controller = null;
         let lastId = null;
@@ -66,22 +67,29 @@
                 })
                 .then(function (html) {
                     if (requestId !== sequence) {
-                        return;
+                        return false;
                     }
                     panelContent.innerHTML = html;
                     panelContent.removeAttribute("aria-busy");
                     panelContent.removeAttribute("inert");
                     controller = null;
+                    return true;
                 })
                 .catch(function (error) {
                     if (requestId !== sequence) {
-                        return;
+                        return false;
                     }
                     if (error && error.name === "AbortError") {
-                        return;
+                        return false;
                     }
                     showError();
                     controller = null;
+                    return false;
+                })
+                .then(function (loaded) {
+                    if (loaded && onLoad) {
+                        onLoad(panelContent);
+                    }
                 });
         }
 

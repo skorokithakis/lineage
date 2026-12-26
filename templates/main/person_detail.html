@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% load i18n %}
+{% load i18n static %}
 
 {% block title %}{{ person }}{% endblock %}
 
@@ -9,4 +9,8 @@
     <a href="{% url "main:people" %}">&larr; {% trans "People" %}</a>
 </nav>
 {% include "main/_profile_panel.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static "js/person-select.js" %}" defer></script>
 {% endblock %}

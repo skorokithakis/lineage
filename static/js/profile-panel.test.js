@@ -121,11 +121,12 @@ function waitFor(predicate) {
     });
 }
 
-function makeLoader(panelContent, labels) {
+function makeLoader(panelContent, labels, onLoad) {
     return createProfilePanelLoader({
         panelContent,
         labels: labels || { panel_error: "Could not load profile.", retry: "Retry" },
         urlTemplate: "/people/__pk__/panel/",
+        onLoad,
     });
 }
 
@@ -212,8 +213,12 @@ test("disables stale forms while loading and offers retry after failure", async 
         return Promise.resolve(successfulResponse("<p>Loaded</p>"));
     };
     try {
-        const loader = makeLoader(panelContent);
+        const loaded = [];
+        const loader = makeLoader(panelContent, undefined, (content) => {
+            loaded.push(content);
+        });
         await loader.load("first");
+        assert.equal(loaded.length, 0);
         assert.equal(panelContent.innerHTML, "");
         assert.equal(panelContent.children.length, 1);
         const errorBox = panelContent.children[0];
@@ -233,8 +238,26 @@ test("disables stale forms while loading and offers retry after failure", async 
         retry.click();
         await waitFor(() => panelContent.innerHTML === "<p>Loaded</p>");
         assert.equal(calls, 2);
+        assert.deepEqual(loaded, [panelContent]);
         assert.equal(panelContent.getAttribute("aria-busy"), undefined);
         assert.equal(panelContent.getAttribute("inert"), undefined);
+    } finally {
+        global.fetch = originalFetch;
+    }
+});
+
+test("keeps loaded content when onLoad throws", async () => {
+    const controls = [new FakeControl()];
+    const panelContent = new FakePanelContent(controls);
+    const originalFetch = global.fetch;
+    global.fetch = () => Promise.resolve(successfulResponse("<p>Loaded</p>"));
+    try {
+        const loader = makeLoader(panelContent, undefined, () => {
+            throw new Error("Init failure");
+        });
+        await assert.rejects(() => loader.load("first"), /Init failure/);
+        assert.equal(panelContent.innerHTML, "<p>Loaded</p>");
+        assert.equal(panelContent.children.length, 0);
     } finally {
         global.fetch = originalFetch;
     }

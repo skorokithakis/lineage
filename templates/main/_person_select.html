@@ -1,0 +1,9 @@
+<div class="filter-field">
+    <label for="{{ select_id }}">{{ label }}</label>
+    <select id="{{ select_id }}" name="{{ name }}" data-person-select>
+        <option value="">{{ empty_label }}</option>
+        {% for person in people %}
+        <option value="{{ person.pk }}"{% if person.pk == selected_id %} selected{% endif %}>{{ person.sort_name }}</option>
+        {% endfor %}
+    </select>
+</div>

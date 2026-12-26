@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% load i18n %}
+{% load i18n static %}
 
 {% block title %}{% trans "Timeline" %}{% endblock %}
 
@@ -11,24 +11,12 @@
 </div>
 
 <form class="filter-form" method="get" action="{% url "main:timeline" %}">
-    <div class="filter-field">
-        <label for="timeline-person">{% trans "Person" %}</label>
-        <select id="timeline-person" name="person">
-            <option value="">{% trans "All people" %}</option>
-            {% for person in people %}
-            <option value="{{ person.pk }}"{% if person.pk == person_id %} selected{% endif %}>{{ person }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="filter-field">
-        <label for="timeline-branch">{% trans "Branch" %}</label>
-        <select id="timeline-branch" name="branch">
-            <option value="">{% trans "All branches" %}</option>
-            {% for person in people %}
-            <option value="{{ person.pk }}"{% if person.pk == branch_id %} selected{% endif %}>{{ person }}</option>
-            {% endfor %}
-        </select>
-    </div>
+    {% trans "Person" as person_label %}
+    {% trans "All people" as all_people_label %}
+    {% include "main/_person_select.html" with select_id="timeline-person" name="person" label=person_label empty_label=all_people_label selected_id=person_id %}
+    {% trans "Branch" as branch_label %}
+    {% trans "All branches" as all_branches_label %}
+    {% include "main/_person_select.html" with select_id="timeline-branch" name="branch" label=branch_label empty_label=all_branches_label selected_id=branch_id %}
     <button type="submit" class="button">{% trans "Filter" %}</button>
     {% if person_id or branch_id %}
     <a class="button button-quiet" href="{% url "main:timeline" %}">{% trans "Clear" %}</a>
@@ -82,4 +70,8 @@
 {% else %}
 <p class="empty">{% trans "No events." %}</p>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static "js/person-select.js" %}" defer></script>
 {% endblock %}

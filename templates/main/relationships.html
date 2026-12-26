@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% load i18n %}
+{% load i18n static %}
 
 {% block title %}{% trans "Relationships" %}{% endblock %}
 
@@ -9,25 +9,12 @@
     <h1>{% trans "Relationships" %}</h1>
 </div>
 
+{% trans "Select a person" as select_person_label %}
 <form class="filter-form" method="get" action="{% url "main:relationships" %}">
-    <div class="filter-field">
-        <label for="relationship-from">{% trans "From" %}</label>
-        <select id="relationship-from" name="from">
-            <option value="">{% trans "Select a person" %}</option>
-            {% for person in people %}
-            <option value="{{ person.pk }}"{% if person.pk == from_id %} selected{% endif %}>{{ person }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="filter-field">
-        <label for="relationship-to">{% trans "To" %}</label>
-        <select id="relationship-to" name="to">
-            <option value="">{% trans "Select a person" %}</option>
-            {% for person in people %}
-            <option value="{{ person.pk }}"{% if person.pk == to_id %} selected{% endif %}>{{ person }}</option>
-            {% endfor %}
-        </select>
-    </div>
+    {% trans "From" as from_label %}
+    {% include "main/_person_select.html" with select_id="relationship-from" name="from" label=from_label empty_label=select_person_label selected_id=from_id %}
+    {% trans "To" as to_label %}
+    {% include "main/_person_select.html" with select_id="relationship-to" name="to" label=to_label empty_label=select_person_label selected_id=to_id %}
     <button type="submit" class="button">{% trans "Find relationship" %}</button>
     {% if from_id or to_id %}
     <a class="button button-quiet" href="{% url "main:relationships" %}">{% trans "Clear" %}</a>
@@ -62,4 +49,8 @@
     {% endif %}
 </section>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static "js/person-select.js" %}" defer></script>
 {% endblock %}

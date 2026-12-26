@@ -46,6 +46,7 @@
 {{ tree_data|json_script:"tree-data" }}
 {{ tree_labels|json_script:"tree-labels" }}
 {% if person %}
+<script src="{% static "js/person-select.js" %}" defer></script>
 <script src="{% static "js/profile-panel.js" %}" defer></script>
 <script src="{% static "js/tree.js" %}" defer></script>
 {% endif %}

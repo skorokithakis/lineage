@@ -32,8 +32,10 @@ class ProductionDatabaseSettingsTests(TestCase):
             [
                 sys.executable,
                 "-c",
-                "import json; from lineage import settings; "
-                "print(json.dumps(settings.DATABASES['default']))",
+                (
+                    "import json; from lineage import settings; "
+                    "print(json.dumps(settings.DATABASES['default']))"
+                ),
             ],
             cwd=BASE_DIR,
             env=env,
