@@ -1,0 +1,35 @@
+{% load i18n %}
+<div class="form-layout">
+    {{ form.non_field_errors }}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+    {% if form.layout_groups %}
+        {% for group in form.layout_groups %}
+            {% if group.kind == "date" %}
+            <fieldset class="form-date">
+                <legend>{{ group.legend }}</legend>
+                <div class="form-date-row">
+                    {% for field in group.fields %}
+                    <div class="form-date-part">
+                        <label for="{{ field.id_for_label }}"><span class="visually-hidden">{{ group.legend }}, </span>{{ field.label|capfirst }}</label>
+                        {{ field }}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% for field in group.fields %}{{ field.errors }}{% endfor %}
+            </fieldset>
+            {% else %}
+            <div class="form-row{% if group.fields|length > 1 %} form-row-split{% endif %}">
+                {% for field in group.fields %}
+                {% include "main/_form_field.html" with field=field %}
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% endfor %}
+    {% else %}
+        {% for field in form.visible_fields %}
+        <div class="form-row">
+            {% include "main/_form_field.html" with field=field %}
+        </div>
+        {% endfor %}
+    {% endif %}
+</div>

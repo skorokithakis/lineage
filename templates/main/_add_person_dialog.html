@@ -1,0 +1,19 @@
+{% load i18n %}
+<dialog class="dialog" id="dialog-person-add" aria-labelledby="dialog-person-add-title"{% if person_form.errors %} data-dialog-autoshow{% endif %}>
+    <div class="dialog-header">
+        <h2 id="dialog-person-add-title">{% trans "Add person" %}</h2>
+    </div>
+    <div class="dialog-body">
+        <form id="form-person-add" method="post" action="{% url "main:person_add" %}">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            {% include "main/_form.html" with form=person_form %}
+        </form>
+    </div>
+    <div class="dialog-footer">
+        <div class="dialog-actions">
+            <button type="button" class="button button-quiet" data-dialog-close>{% trans "Cancel" %}</button>
+            <button type="submit" class="button" form="form-person-add">{% trans "Add person" %}</button>
+        </div>
+    </div>
+</dialog>

@@ -45,6 +45,8 @@ class TreePageTests(TreeTestCase):
         self.assertContains(response, "profile-panel")
         self.assertContains(response, "Ελένη Παππά")
         self.assertNotContains(response, "Edit person")
+        self.assertNotContains(response, "<dialog")
+        self.assertNotContains(response, "data-dialog-open")
 
         data = response.context["tree_data"]
         self.assertEqual(response.context["focus_id"], focus.pk)
@@ -94,6 +96,8 @@ class TreePanelTests(TreeTestCase):
         for text in ("Edit person", "Add parent", "Add life event"):
             with self.subTest(text=text):
                 self.assertNotContains(response, text)
+        self.assertNotContains(response, "<dialog")
+        self.assertNotContains(response, "data-dialog-open")
 
     def test_panel_is_editable_and_returns_to_tree(self) -> None:
         person = self.person("Ελένη")

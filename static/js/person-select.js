@@ -23,6 +23,21 @@
                 openInstance.close();
             }
         });
+        doc.addEventListener(
+            "close",
+            function (event) {
+                const target = event.target;
+                if (
+                    openInstance !== null
+                    && target
+                    && typeof target.contains === "function"
+                    && target.contains(openInstance.container)
+                ) {
+                    openInstance.close();
+                }
+            },
+            true
+        );
     }
 
     function createPersonSelect(select) {
@@ -37,7 +52,7 @@
         button.className = "person-select-button";
         button.setAttribute("aria-haspopup", "listbox");
         button.setAttribute("aria-expanded", "false");
-        button.setAttribute("aria-invalid", "false");
+        button.setAttribute("aria-invalid", select.getAttribute("aria-invalid") || "false");
 
         const label = select.id
             ? doc.querySelector('label[for="' + select.id + '"]')
@@ -58,7 +73,13 @@
         error.className = "person-select-error";
         error.hidden = true;
         error.setAttribute("role", "alert");
-        button.setAttribute("aria-describedby", error.id);
+        const describedByIds = new Set();
+        [select.getAttribute("aria-describedby"), error.id].forEach(function (ids) {
+            (ids || "").split(/\s+/).filter(Boolean).forEach(function (id) {
+                describedByIds.add(id);
+            });
+        });
+        button.setAttribute("aria-describedby", Array.from(describedByIds).join(" "));
 
         const popup = doc.createElement("div");
         popup.className = "person-select-popup";
@@ -87,6 +108,7 @@
         let entries = [];
         let visibleEntries = [];
         let activeIndex = -1;
+        let openListeners = null;
 
         function selectedOption() {
             if (select.selectedIndex < 0) {
@@ -121,6 +143,200 @@
             active.button.scrollIntoView({ block: "nearest" });
         }
 
+        function viewportBounds(view) {
+            const visualViewport = view.visualViewport;
+            if (
+                visualViewport
+                && typeof visualViewport.width === "number"
+                && typeof visualViewport.height === "number"
+            ) {
+                const left = typeof visualViewport.offsetLeft === "number"
+                    ? visualViewport.offsetLeft
+                    : 0;
+                const top = typeof visualViewport.offsetTop === "number"
+                    ? visualViewport.offsetTop
+                    : 0;
+                return {
+                    left: left,
+                    top: top,
+                    right: left + visualViewport.width,
+                    bottom: top + visualViewport.height,
+                    width: visualViewport.width,
+                    height: visualViewport.height,
+                };
+            }
+            return {
+                left: 0,
+                top: 0,
+                right: view.innerWidth,
+                bottom: view.innerHeight,
+                width: view.innerWidth,
+                height: view.innerHeight,
+            };
+        }
+
+        function triggerIsVisible() {
+            const view = doc.defaultView;
+            if (
+                !view
+                || typeof button.getBoundingClientRect !== "function"
+            ) {
+                return true;
+            }
+            const rect = button.getBoundingClientRect();
+            let left = 0;
+            let top = 0;
+            let right = view.innerWidth;
+            let bottom = view.innerHeight;
+            let node = button.parentNode;
+            while (node && node !== doc && node !== doc.body && node !== doc.documentElement) {
+                if (typeof view.getComputedStyle === "function" && typeof node.getBoundingClientRect === "function") {
+                    const style = view.getComputedStyle(node);
+                    const overflowX = style.overflowX || style.overflow || "";
+                    const overflowY = style.overflowY || style.overflow || "";
+                    if (overflowX && overflowX !== "visible") {
+                        const bounds = node.getBoundingClientRect();
+                        left = Math.max(left, bounds.left);
+                        right = Math.min(right, bounds.right);
+                    }
+                    if (overflowY && overflowY !== "visible") {
+                        const bounds = node.getBoundingClientRect();
+                        top = Math.max(top, bounds.top);
+                        bottom = Math.min(bottom, bounds.bottom);
+                    }
+                }
+                node = node.parentNode;
+            }
+            return (
+                rect.right > left
+                && rect.left < right
+                && rect.bottom > top
+                && rect.top < bottom
+            );
+        }
+
+        function positionPopup() {
+            const view = doc.defaultView;
+            if (
+                !view
+                || typeof button.getBoundingClientRect !== "function"
+                || typeof popup.getBoundingClientRect !== "function"
+            ) {
+                return;
+            }
+            const rect = button.getBoundingClientRect();
+            const bounds = viewportBounds(view);
+            const margin = 8;
+            const gap = 2;
+            const minLeft = bounds.left + margin;
+            const maxRight = bounds.right - margin;
+            const minTop = bounds.top + margin;
+            const maxBottom = bounds.bottom - margin;
+            const width = Math.max(0, Math.min(rect.width, maxRight - minLeft));
+            const left = Math.min(
+                Math.max(rect.left, minLeft),
+                Math.max(minLeft, maxRight - width)
+            );
+            popup.style.position = "fixed";
+            popup.style.left = left + "px";
+            popup.style.width = width + "px";
+            popup.style.maxHeight = "none";
+            popup.style.top = "0px";
+            const popupHeight = popup.getBoundingClientRect().height;
+            let maxHeight;
+            let top;
+            if (rect.top < minTop) {
+                maxHeight = Math.max(0, maxBottom - minTop);
+                top = minTop;
+            } else if (rect.bottom > maxBottom) {
+                maxHeight = Math.max(0, maxBottom - minTop);
+                top = maxBottom - Math.min(popupHeight, maxHeight);
+            } else {
+                const spaceBelow = maxBottom - rect.bottom - gap;
+                const spaceAbove = rect.top - minTop - gap;
+                if (spaceBelow < popupHeight && spaceAbove > spaceBelow) {
+                    const height = Math.max(0, Math.min(popupHeight, spaceAbove));
+                    maxHeight = Math.max(0, spaceAbove);
+                    top = Math.max(minTop, rect.top - height - gap);
+                } else {
+                    maxHeight = Math.max(0, spaceBelow);
+                    top = rect.bottom + gap;
+                }
+            }
+            popup.style.maxHeight = maxHeight + "px";
+            popup.style.top = top + "px";
+        }
+
+        function closeIfTriggerHidden() {
+            if (!triggerIsVisible()) {
+                const hadFocus = doc.activeElement && popup.contains(doc.activeElement);
+                close();
+                if (hadFocus) {
+                    button.focus({ preventScroll: true });
+                }
+                return true;
+            }
+            return false;
+        }
+
+        function handleScroll() {
+            if (!isOpen || closeIfTriggerHidden()) {
+                return;
+            }
+            positionPopup();
+        }
+
+        function handleResize() {
+            if (isOpen) {
+                positionPopup();
+            }
+        }
+
+        function handleKeydown(event) {
+            if (!isOpen || event.key !== "Escape") {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+            button.focus();
+        }
+
+        function addOpenListeners() {
+            if (openListeners !== null) {
+                return;
+            }
+            const view = doc.defaultView;
+            const visualViewport = view && view.visualViewport;
+            doc.addEventListener("scroll", handleScroll, true);
+            doc.addEventListener("keydown", handleKeydown, true);
+            if (view && typeof view.addEventListener === "function") {
+                view.addEventListener("resize", handleResize);
+            }
+            if (visualViewport && typeof visualViewport.addEventListener === "function") {
+                visualViewport.addEventListener("resize", handleResize);
+            }
+            openListeners = { view: view, visualViewport: visualViewport };
+        }
+
+        function removeOpenListeners() {
+            if (openListeners === null) {
+                return;
+            }
+            doc.removeEventListener("scroll", handleScroll, true);
+            doc.removeEventListener("keydown", handleKeydown, true);
+            if (openListeners.view && typeof openListeners.view.removeEventListener === "function") {
+                openListeners.view.removeEventListener("resize", handleResize);
+            }
+            if (
+                openListeners.visualViewport
+                && typeof openListeners.visualViewport.removeEventListener === "function"
+            ) {
+                openListeners.visualViewport.removeEventListener("resize", handleResize);
+            }
+            openListeners = null;
+        }
+
         function applyFilter() {
             const query = normalizeForFilter(filter.value);
             visibleEntries = [];
@@ -132,6 +348,9 @@
                 }
             });
             setActive(visibleEntries.length ? 0 : -1);
+            if (isOpen) {
+                positionPopup();
+            }
         }
 
         function buildOptions() {
@@ -197,6 +416,7 @@
             openInstance = instance;
             button.setAttribute("aria-expanded", "true");
             filter.setAttribute("aria-expanded", "true");
+            addOpenListeners();
             applyFilter();
             const current = selectedOption();
             const currentIndex = visibleEntries.findIndex(function (entry) {
@@ -212,6 +432,7 @@
             if (!isOpen) {
                 return;
             }
+            removeOpenListeners();
             popup.hidden = true;
             isOpen = false;
             if (openInstance === instance) {
@@ -258,7 +479,7 @@
                 return;
             }
             const next = event.relatedTarget;
-            if (next && popup.contains(next)) {
+            if (next && (popup.contains(next) || next === button)) {
                 return;
             }
             close();
@@ -280,10 +501,6 @@
                 if (activeIndex >= 0 && activeIndex < visibleEntries.length) {
                     choose(visibleEntries[activeIndex]);
                 }
-            } else if (event.key === "Escape") {
-                event.preventDefault();
-                close();
-                button.focus();
             }
         });
 
@@ -315,6 +532,7 @@
             container: container,
             open: open,
             close: close,
+            reposition: positionPopup,
         };
         return instance;
     }

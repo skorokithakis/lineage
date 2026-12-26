@@ -1,3 +1,4 @@
+import re
 import tempfile
 from io import StringIO
 from pathlib import Path
@@ -488,12 +489,20 @@ class GedcomImportViewTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get(self.upload_url).status_code, 302)
 
-    def test_import_link_is_hidden_on_a_populated_tree(self) -> None:
-        with edit(self.administrator) as editor:
-            editor.save(Person(given_name="Fictional"))
+    def test_import_link_is_kept_in_the_empty_tree_state(self) -> None:
         self.client.force_login(self.administrator)
         response = self.client.get("/")
-        self.assertNotContains(response, "Import GEDCOM")
+        empty = re.search(
+            r'<div class="tree-empty">.*?</div>', response.content.decode(), re.DOTALL
+        )
+        self.assertIsNotNone(empty)
+        assert empty is not None
+        self.assertIn("/import/", empty.group(0))
+        with edit(self.administrator) as editor:
+            editor.save(Person(given_name="Fictional"))
+        response = self.client.get("/")
+        self.assertNotContains(response, 'class="tree-empty"')
+        self.assertContains(response, "Import GEDCOM")
         self.assertContains(self.client.get("/people/"), "Import GEDCOM")
 
     def test_preview_does_not_change_tree_and_confirmation_imports_once(self) -> None:

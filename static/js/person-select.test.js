@@ -166,6 +166,17 @@ class FakeElement {
         this.listeners[type].push(listener);
     }
 
+    removeEventListener(type, listener) {
+        const listeners = this.listeners[type];
+        if (!listeners) {
+            return;
+        }
+        const index = listeners.indexOf(listener);
+        if (index >= 0) {
+            listeners.splice(index, 1);
+        }
+    }
+
     dispatchEvent(event) {
         const target = event.target || this;
         const bubbles = event.bubbles !== false;
@@ -177,9 +188,11 @@ class FakeElement {
             currentTarget: this,
             preventDefault() {
                 this.defaultPrevented = true;
+                event.defaultPrevented = true;
             },
             stopPropagation() {
                 this.propagationStopped = true;
+                event.propagationStopped = true;
             },
         };
         let current = this;
@@ -215,6 +228,32 @@ class FakeDocument extends FakeElement {
     createElement(tagName) {
         return new FakeElement(tagName, this);
     }
+}
+
+function makeEventTarget(properties) {
+    const target = Object.assign({ listeners: {} }, properties || {});
+    target.addEventListener = function (type, listener) {
+        if (!this.listeners[type]) {
+            this.listeners[type] = [];
+        }
+        this.listeners[type].push(listener);
+    };
+    target.removeEventListener = function (type, listener) {
+        const listeners = this.listeners[type];
+        if (!listeners) {
+            return;
+        }
+        const index = listeners.indexOf(listener);
+        if (index >= 0) {
+            listeners.splice(index, 1);
+        }
+    };
+    target.dispatch = function (type, event) {
+        (this.listeners[type] || []).slice().forEach((listener) => {
+            listener(event || {});
+        });
+    };
+    return target;
 }
 
 function makeSetup(optionPairs, selectedIndex) {
@@ -366,6 +405,56 @@ test("shows the validation error on the visible trigger when invalid", () => {
     assert.equal(button.getAttribute("aria-invalid"), "false");
 });
 
+test("carries server-side validation state and description ids onto the trigger", () => {
+    const { root, select } = makeSetup(options(), 0);
+    select.setAttribute("aria-invalid", "true");
+    select.setAttribute("aria-describedby", "person_error person_helptext");
+    init(root);
+    const button = select.parentNode.querySelector(".person-select-button");
+    assert.equal(button.getAttribute("aria-invalid"), "true");
+    assert.equal(
+        button.getAttribute("aria-describedby"),
+        "person_error person_helptext person-error"
+    );
+});
+
+test("Escape closes the picker from an option or trigger and releases the second Escape", () => {
+    const { doc, root, select } = makeSetup(options(), 2);
+    init(root);
+    const container = select.parentNode;
+    const button = container.querySelector(".person-select-button");
+    const popup = container.querySelector(".person-select-popup");
+    const filter = container.querySelector(".person-select-filter");
+
+    click(button);
+    const optionButtons = container.querySelectorAll(
+        ".person-select-option-button"
+    );
+    optionButtons[1].focus();
+    const firstEscape = { type: "keydown", key: "Escape", bubbles: true };
+    optionButtons[1].dispatchEvent(firstEscape);
+    assert.equal(firstEscape.defaultPrevented, true);
+    assert.equal(popup.hidden, true);
+    assert.equal(doc.activeElement, button);
+
+    const secondEscape = { type: "keydown", key: "Escape", bubbles: true };
+    button.dispatchEvent(secondEscape);
+    assert.notEqual(secondEscape.defaultPrevented, true);
+
+    click(button);
+    button.focus();
+    const triggerEscape = { type: "keydown", key: "Escape", bubbles: true };
+    button.dispatchEvent(triggerEscape);
+    assert.equal(triggerEscape.defaultPrevented, true);
+    assert.equal(popup.hidden, true);
+    assert.equal(doc.activeElement, button);
+
+    click(button);
+    keydown(filter, "Escape");
+    assert.equal(popup.hidden, true);
+    assert.equal(doc.activeElement, button);
+});
+
 test("keeps the empty option selectable and closes on Escape or outside click", () => {
     const { doc, root, select } = makeSetup(options(), 2);
     init(root);
@@ -411,5 +500,106 @@ test("keeps the empty option selectable and closes on Escape or outside click", 
         bubbles: true,
         relatedTarget: button,
     });
+    assert.equal(popup.hidden, false);
+    button.focus();
+    keydown(button, "Escape");
     assert.equal(popup.hidden, true);
+    assert.equal(doc.activeElement, button);
+});
+
+test("positions the popup within the visual viewport and closes when its trigger scrolls out", () => {
+    const { doc, root, select } = makeSetup(options(), 0);
+    const visualViewport = makeEventTarget({
+        width: 400,
+        height: 700,
+        offsetLeft: 0,
+        offsetTop: 0,
+    });
+    const view = makeEventTarget({
+        innerWidth: 400,
+        innerHeight: 700,
+        visualViewport: visualViewport,
+    });
+    doc.defaultView = view;
+    init(root);
+    const container = select.parentNode;
+    const button = container.querySelector(".person-select-button");
+    const popup = container.querySelector(".person-select-popup");
+    const filter = container.querySelector(".person-select-filter");
+    button.getBoundingClientRect = () => ({
+        left: 300,
+        top: 600,
+        bottom: 640,
+        width: 200,
+        height: 40,
+    });
+    popup.getBoundingClientRect = () => ({ height: 224 });
+
+    click(button);
+    assert.equal(popup.style.position, "fixed");
+    assert.equal(popup.style.left, "192px");
+    assert.equal(popup.style.width, "200px");
+    assert.equal(popup.style.top, "374px");
+    assert.equal(popup.style.maxHeight, "590px");
+    assert.equal(doc.listeners.scroll.length, 1);
+    assert.equal(doc.listeners.keydown.length, 1);
+    assert.equal(view.listeners.resize.length, 1);
+    assert.equal(visualViewport.listeners.resize.length, 1);
+
+    visualViewport.height = 300;
+    visualViewport.dispatch("resize");
+    assert.equal(popup.style.top, "68px");
+    assert.equal(popup.style.maxHeight, "284px");
+
+    button.getBoundingClientRect = () => ({
+        left: 20,
+        top: 100,
+        bottom: 140,
+        width: 200,
+        height: 40,
+    });
+    visualViewport.dispatch("resize");
+    assert.equal(popup.style.left, "20px");
+    assert.equal(popup.style.top, "142px");
+    assert.equal(popup.style.maxHeight, "150px");
+
+    button.getBoundingClientRect = () => ({
+        left: 20,
+        top: -100,
+        bottom: -60,
+        width: 200,
+        height: 40,
+    });
+    doc.dispatchEvent({ type: "scroll", bubbles: true });
+    assert.equal(popup.hidden, true);
+    assert.equal(doc.activeElement, button);
+    assert.equal((doc.listeners.scroll || []).length, 0);
+    assert.equal((doc.listeners.keydown || []).length, 0);
+    assert.equal(view.listeners.resize.length, 0);
+    assert.equal(visualViewport.listeners.resize.length, 0);
+
+    button.getBoundingClientRect = () => ({
+        left: 20,
+        top: 100,
+        bottom: 140,
+        width: 200,
+        height: 40,
+    });
+    for (let index = 0; index < 3; index += 1) {
+        click(button);
+        assert.equal((doc.listeners.scroll || []).length, 1);
+        assert.equal((doc.listeners.keydown || []).length, 1);
+        assert.equal(view.listeners.resize.length, 1);
+        assert.equal(visualViewport.listeners.resize.length, 1);
+        doc.dispatchEvent({
+            type: "click",
+            target: doc.createElement("div"),
+            bubbles: true,
+        });
+        assert.equal(popup.hidden, true);
+        assert.equal((doc.listeners.scroll || []).length, 0);
+        assert.equal((doc.listeners.keydown || []).length, 0);
+        assert.equal(view.listeners.resize.length, 0);
+        assert.equal(visualViewport.listeners.resize.length, 0);
+    }
 });

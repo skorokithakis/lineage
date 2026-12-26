@@ -5,45 +5,40 @@
 {% block title %}{% trans "People" %}{% endblock %}
 
 {% block content %}
-<div class="page-head">
-    <h1>{% trans "People" %}</h1>
-    {% if can_administer %}
-    <a href="{% url "main:gedcom_import" %}">{% trans "Import GEDCOM" %}</a>
-    {% endif %}
-    {% if query %}
-    <p class="muted">{% blocktrans count counter=people_count %}{{ counter }} match{% plural %}{{ counter }} matches{% endblocktrans %}</p>
+<div class="page-head people-head">
+    <div class="page-head-main">
+        <h1>{% trans "People" %}</h1>
+        {% if query %}
+        <p class="muted">{% trans "Results for" %} <strong>{{ query }}</strong> · {% blocktrans count counter=people_count %}{{ counter }} match{% plural %}{{ counter }} matches{% endblocktrans %} · <a href="{% url "main:people" %}">{% trans "Clear" %}</a></p>
+        {% endif %}
+    </div>
+    {% if can_edit and people or can_edit and query %}
+    <button type="button" class="button" data-dialog-open="dialog-person-add">{% trans "Add person" %}</button>
     {% endif %}
 </div>
 
-<form class="search-form" method="get" action="{% url "main:people" %}" role="search">
-    <label class="visually-hidden" for="search">{% trans "Search by name" %}</label>
-    <input id="search" type="search" name="q" value="{{ query }}" placeholder="{% trans "Search by name" %}">
-    <button type="submit" class="button">{% trans "Search" %}</button>
-    {% if query %}
-    <a class="button button-quiet" href="{% url "main:people" %}">{% trans "Clear" %}</a>
-    {% endif %}
-</form>
-
-{% if can_edit %}
-<details class="disclosure add-person">
-    <summary>{% trans "Add person" %}</summary>
-    <form method="post" action="{% url "main:person_add" %}">
-        {% csrf_token %}
-        {{ person_form.as_p }}
-        <button type="submit" class="button">{% trans "Add" %}</button>
-    </form>
-</details>
-{% endif %}
-
 {% if people %}
 <ul class="people-list">
-    {% for person in people %}
-    <li><a href="{% url "main:person_detail" person.pk %}">{{ person }}</a></li>
+    {% for row in people_rows %}
+    <li>
+        <a href="{% url "main:person_detail" row.person.pk %}">{{ row.person }}</a>
+        {% if row.life_span %}<span class="person-dates">{{ row.life_span }}</span>{% endif %}
+    </li>
     {% endfor %}
 </ul>
 {% elif query %}
 <p class="empty">{% trans "No people match your search." %}</p>
 {% else %}
 <p class="empty">{% trans "No people yet." %}</p>
+{% if can_edit or can_administer %}
+<div class="empty-actions">
+    {% if can_edit %}<button type="button" class="button" data-dialog-open="dialog-person-add">{% trans "Add person" %}</button>{% endif %}
+    {% if can_administer %}<a class="button button-quiet" href="{% url "main:gedcom_import" %}">{% trans "Import GEDCOM" %}</a>{% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+{% if can_edit %}
+{% include "main/_add_person_dialog.html" %}
 {% endif %}
 {% endblock %}

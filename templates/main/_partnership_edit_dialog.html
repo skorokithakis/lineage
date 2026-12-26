@@ -1,0 +1,27 @@
+{% load i18n %}
+<dialog class="dialog" id="dialog-partnership-{{ relation.partnership.pk }}" aria-labelledby="dialog-partnership-{{ relation.partnership.pk }}-title" aria-describedby="dialog-partnership-{{ relation.partnership.pk }}-subject"{% if relation.form.errors %} data-dialog-autoshow{% endif %}>
+    <div class="dialog-header">
+        <h2 id="dialog-partnership-{{ relation.partnership.pk }}-title">{{ title }}</h2>
+        <p class="dialog-subject" id="dialog-partnership-{{ relation.partnership.pk }}-subject">{{ relation.partnership }}</p>
+    </div>
+    <div class="dialog-body">
+        <form id="form-partnership-{{ relation.partnership.pk }}" method="post" action="{% url "main:partnership_edit" person.pk relation.partnership.pk %}">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <input type="hidden" name="revision" value="{{ relation.revision }}">
+            {% include "main/_form.html" with form=relation.form %}
+        </form>
+        <form id="form-partnership-delete-{{ relation.partnership.pk }}" method="post" action="{% url "main:partnership_delete" person.pk relation.partnership.pk %}">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <input type="hidden" name="revision" value="{{ relation.revision }}">
+        </form>
+    </div>
+    <div class="dialog-footer">
+        <button type="submit" class="button button-danger dialog-delete" form="form-partnership-delete-{{ relation.partnership.pk }}">{% trans "Remove partnership" %}</button>
+        <div class="dialog-actions">
+            <button type="button" class="button button-quiet" data-dialog-close>{% trans "Cancel" %}</button>
+            <button type="submit" class="button" form="form-partnership-{{ relation.partnership.pk }}">{% trans "Save partnership" %}</button>
+        </div>
+    </div>
+</dialog>

@@ -10,12 +10,12 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.cache import cache
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import connection
 from django.db.models import Count, Q
 from django.forms import BaseForm
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -42,9 +42,10 @@ from .insights import (
     branch_members,
     descendant_chart,
     describe_relationship,
+    life_span_labels,
     load_family_graph,
+    person_option_labels,
 )
-from .insights import compact_date as _compact_date
 from .insights import format_partial_date as _format_partial_date
 from .models import (
     Change,
@@ -118,6 +119,13 @@ def _require_administrator(request: HttpRequest) -> User:
     return request.user
 
 
+def _set_auto_id(form: BaseForm, auto_id: str) -> None:
+    form.auto_id = auto_id
+    for field_name, errors in form.errors.items():
+        if field_name != NON_FIELD_ERRORS and hasattr(errors, "field_id"):
+            errors.field_id = form[field_name].auto_id
+
+
 def _add_errors(form: BaseForm, error: Exception) -> None:
     if isinstance(error, ValidationError):
         for message in error.messages:
@@ -143,34 +151,44 @@ def _name_tokens(person: Person) -> list[str]:
     ]
 
 
+def _filter_people_by_query(people: list[Person], query: str) -> list[Person]:
+    query_tokens = [
+        token for token in (_normalize_search(part) for part in query.split()) if token
+    ]
+    if not query_tokens:
+        return []
+    return [
+        person
+        for person in people
+        if all(
+            any(token in name_token for name_token in _name_tokens(person))
+            for token in query_tokens
+        )
+    ]
+
+
 def _render_people(
     request: HttpRequest,
     query: str = "",
     person_form: PersonForm | None = None,
+    next_url: str = "",
 ) -> HttpResponse:
     people_list = list(Person.objects.all())
     if query:
-        query_tokens = [
-            token
-            for token in (_normalize_search(part) for part in query.split())
-            if token
-        ]
-        if query_tokens:
-            people_list = [
-                person
-                for person in people_list
-                if all(
-                    any(token in name_token for name_token in _name_tokens(person))
-                    for token in query_tokens
-                )
-            ]
-        else:
-            people_list = []
+        people_list = _filter_people_by_query(people_list, query)
+    life_spans = life_span_labels(people_list)
+    people_rows = [
+        {"person": person, "life_span": life_spans.get(person.pk, "")}
+        for person in people_list
+    ]
     context = {
         "people": people_list,
+        "people_rows": people_rows,
         "people_count": len(people_list),
         "query": query,
         "person_form": PersonForm() if person_form is None else person_form,
+        "next_url": next_url,
+        "language_next_url": reverse("main:people"),
         "can_edit": _can_edit(request),
         "can_administer": _can_administer(request),
     }
@@ -180,6 +198,28 @@ def _render_people(
 @login_required
 def people(request: HttpRequest) -> HttpResponse:
     return _render_people(request, query=request.GET.get("q", "").strip())
+
+
+@login_required
+def person_search(request: HttpRequest) -> JsonResponse:
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return JsonResponse({"results": []})
+    matches = _filter_people_by_query(list(Person.objects.all()), query)[:8]
+    labels = life_span_labels(matches)
+    return JsonResponse(
+        {
+            "results": [
+                {
+                    "id": person.pk,
+                    "name": str(person),
+                    "dates": labels.get(person.pk, ""),
+                    "url": reverse("main:person_detail", args=[person.pk]),
+                }
+                for person in matches
+            ]
+        }
+    )
 
 
 @login_required
@@ -201,7 +241,24 @@ def person_add(request: HttpRequest) -> HttpResponse:
         else:
             messages.success(request, _("Added."))
             return _redirect_after_change(request, person)
-    return _render_people(request, person_form=form)
+    next_url = _safe_next(request)
+    if (
+        next_url
+        and next_url.split("?", 1)[0] == reverse("main:index")
+        and not Person.objects.exists()
+    ):
+        return render(
+            request,
+            "main/tree.html",
+            _tree_page_context(
+                request,
+                [],
+                None,
+                person_form=form,
+                next_url=next_url,
+            ),
+        )
+    return _render_people(request, person_form=form, next_url=next_url)
 
 
 def _format_event_date(event: LifeEvent) -> str:
@@ -267,75 +324,86 @@ def _person_detail_context(
         .order_by("start_year", "start_month", "start_day", "id")
     )
 
+    can_edit = _can_edit(request)
     link_forms = link_edit_forms or {}
     parent_relations = []
     for link in parent_links:
-        edit_form = link_forms.get(link.pk)
-        if edit_form is None:
-            edit_form = ParentChildLinkForm(instance=link)
-        edit_form.auto_id = f"id_link_{link.pk}_%s"
-        parent_relations.append(
-            {
-                "person": link.parent,
-                "kind": link.get_kind_display(),
-                "link": link,
-                "form": edit_form,
-                "revision": edit_form.instance.revision,
-            }
-        )
+        relation: dict[str, Any] = {
+            "person": link.parent,
+            "kind": link.get_kind_display(),
+            "link": link,
+        }
+        if can_edit:
+            edit_form = link_forms.get(link.pk)
+            if edit_form is None:
+                edit_form = ParentChildLinkForm(instance=link)
+            _set_auto_id(edit_form, f"id_link_{link.pk}_%s")
+            relation["form"] = edit_form
+            relation["revision"] = edit_form.instance.revision
+        parent_relations.append(relation)
     child_relations = []
     for link in child_links:
-        edit_form = link_forms.get(link.pk)
-        if edit_form is None:
-            edit_form = ParentChildLinkForm(instance=link)
-        edit_form.auto_id = f"id_link_{link.pk}_%s"
-        child_relations.append(
-            {
-                "person": link.child,
-                "kind": link.get_kind_display(),
-                "link": link,
-                "form": edit_form,
-                "revision": edit_form.instance.revision,
-            }
-        )
+        relation = {
+            "person": link.child,
+            "kind": link.get_kind_display(),
+            "link": link,
+        }
+        if can_edit:
+            edit_form = link_forms.get(link.pk)
+            if edit_form is None:
+                edit_form = ParentChildLinkForm(instance=link)
+            _set_auto_id(edit_form, f"id_link_{link.pk}_%s")
+            relation["form"] = edit_form
+            relation["revision"] = edit_form.instance.revision
+        child_relations.append(relation)
 
     partnership_forms = partnership_edit_forms or {}
     partner_relations = []
     for partnership in partnerships:
-        edit_form = partnership_forms.get(partnership.pk)
-        if edit_form is None:
-            edit_form = PartnershipEditForm(instance=partnership)
-        edit_form.auto_id = f"id_partnership_{partnership.pk}_%s"
-        partner_relations.append(
-            {
-                "person": (
-                    partnership.second_partner
-                    if partnership.first_partner_id == person.pk
-                    else partnership.first_partner
-                ),
-                "kind": partnership.get_kind_display(),
-                "dates": _format_partnership_dates(partnership),
-                "partnership": partnership,
-                "form": edit_form,
-                "revision": edit_form.instance.revision,
-            }
-        )
+        relation = {
+            "person": (
+                partnership.second_partner
+                if partnership.first_partner_id == person.pk
+                else partnership.first_partner
+            ),
+            "kind": partnership.get_kind_display(),
+            "dates": _format_partnership_dates(partnership),
+            "partnership": partnership,
+        }
+        if can_edit:
+            edit_form = partnership_forms.get(partnership.pk)
+            if edit_form is None:
+                edit_form = PartnershipEditForm(instance=partnership)
+            _set_auto_id(edit_form, f"id_partnership_{partnership.pk}_%s")
+            relation["form"] = edit_form
+            relation["revision"] = edit_form.instance.revision
+        partner_relations.append(relation)
+
+    all_relations = parent_relations + child_relations + partner_relations
+    related_people = [relation["person"] for relation in all_relations] + siblings
+    life_spans = life_span_labels(related_people)
+    for relation in all_relations:
+        relation["life_span"] = life_spans.get(relation["person"].pk, "")
+    sibling_rows = [
+        {"person": sibling, "life_span": life_spans.get(sibling.pk, "")}
+        for sibling in siblings
+    ]
 
     override_forms = event_edit_forms or {}
     event_rows = []
     for event in person.events.order_by("year", "month", "day", "id"):
-        edit_form = override_forms.get(event.pk)
-        if edit_form is None:
-            edit_form = LifeEventForm(instance=event)
-        edit_form.auto_id = f"id_event_{event.pk}_%s"
-        event_rows.append(
-            {
-                "event": event,
-                "date": _format_event_date(event),
-                "form": edit_form,
-                "revision": edit_form.instance.revision,
-            }
-        )
+        row: dict[str, Any] = {
+            "event": event,
+            "date": _format_event_date(event),
+        }
+        if can_edit:
+            edit_form = override_forms.get(event.pk)
+            if edit_form is None:
+                edit_form = LifeEventForm(instance=event)
+            _set_auto_id(edit_form, f"id_event_{event.pk}_%s")
+            row["form"] = edit_form
+            row["revision"] = edit_form.instance.revision
+        event_rows.append(row)
     birth_date = next(
         (
             row["date"]
@@ -352,67 +420,100 @@ def _person_detail_context(
         ),
         "",
     )
-    person_form = PersonForm(instance=person) if person_form is None else person_form
-    person_form.auto_id = "id_person_%s"
-    event_add_form = LifeEventForm() if event_add_form is None else event_add_form
-    event_add_form.auto_id = "id_event_add_%s"
-    parent_form = ParentChildRelativeForm() if parent_form is None else parent_form
-    parent_form.auto_id = "id_parent_add_%s"
-    partner_form = PartnershipRelativeForm() if partner_form is None else partner_form
-    partner_form.auto_id = "id_partner_add_%s"
-    child_form = ParentChildRelativeForm() if child_form is None else child_form
-    child_form.auto_id = "id_child_add_%s"
-    sibling_form = (
-        SiblingForm(parent_links=parent_links) if sibling_form is None else sibling_form
-    )
-    sibling_form.auto_id = "id_sibling_add_%s"
-    parent_link_form = (
-        ExistingParentChildForm(exclude_pk=person.pk)
-        if parent_link_form is None
-        else parent_link_form
-    )
-    parent_link_form.auto_id = "id_parent_link_%s"
-    child_link_form = (
-        ExistingParentChildForm(exclude_pk=person.pk)
-        if child_link_form is None
-        else child_link_form
-    )
-    child_link_form.auto_id = "id_child_link_%s"
-    sibling_link_form = (
-        ExistingSiblingForm(exclude_pk=person.pk, parent_links=parent_links)
-        if sibling_link_form is None
-        else sibling_link_form
-    )
-    sibling_link_form.auto_id = "id_sibling_link_%s"
-    partner_link_form = (
-        ExistingPartnershipForm(exclude_pk=person.pk)
-        if partner_link_form is None
-        else partner_link_form
-    )
-    partner_link_form.auto_id = "id_partner_link_%s"
-    context = {
+    context: dict[str, Any] = {
         "person": person,
-        "person_revision": person_form.instance.revision,
+        "person_revision": person.revision,
         "birth_date": birth_date,
         "death_date": death_date,
         "parents": parent_relations,
         "children": child_relations,
-        "siblings": siblings,
+        "siblings": sibling_rows,
         "partners": partner_relations,
         "events": event_rows,
-        "person_form": person_form,
-        "event_add_form": event_add_form,
-        "parent_form": parent_form,
-        "partner_form": partner_form,
-        "child_form": child_form,
-        "sibling_form": sibling_form,
-        "parent_link_form": parent_link_form,
-        "child_link_form": child_link_form,
-        "sibling_link_form": sibling_link_form,
-        "partner_link_form": partner_link_form,
         "next_url": next_url,
-        "can_edit": _can_edit(request),
+        "language_next_url": next_url
+        or reverse("main:person_detail", args=[person.pk]),
+        "can_edit": can_edit,
     }
+    if can_edit:
+        all_people = list(Person.objects.all())
+        person_labels = person_option_labels(all_people)
+        person_form = (
+            PersonForm(instance=person) if person_form is None else person_form
+        )
+        _set_auto_id(person_form, "id_person_%s")
+        event_add_form = LifeEventForm() if event_add_form is None else event_add_form
+        _set_auto_id(event_add_form, "id_event_add_%s")
+        parent_form = ParentChildRelativeForm() if parent_form is None else parent_form
+        _set_auto_id(parent_form, "id_parent_add_%s")
+        partner_form = (
+            PartnershipRelativeForm() if partner_form is None else partner_form
+        )
+        _set_auto_id(partner_form, "id_partner_add_%s")
+        child_form = ParentChildRelativeForm() if child_form is None else child_form
+        _set_auto_id(child_form, "id_child_add_%s")
+        sibling_form = (
+            SiblingForm(parent_links=parent_links)
+            if sibling_form is None
+            else sibling_form
+        )
+        _set_auto_id(sibling_form, "id_sibling_add_%s")
+        parent_link_form = (
+            ExistingParentChildForm(
+                exclude_pk=person.pk,
+                person_labels=person_labels,
+                people=all_people,
+            )
+            if parent_link_form is None
+            else parent_link_form
+        )
+        _set_auto_id(parent_link_form, "id_parent_link_%s")
+        child_link_form = (
+            ExistingParentChildForm(
+                exclude_pk=person.pk,
+                person_labels=person_labels,
+                people=all_people,
+            )
+            if child_link_form is None
+            else child_link_form
+        )
+        _set_auto_id(child_link_form, "id_child_link_%s")
+        sibling_link_form = (
+            ExistingSiblingForm(
+                exclude_pk=person.pk,
+                parent_links=parent_links,
+                person_labels=person_labels,
+                people=all_people,
+            )
+            if sibling_link_form is None
+            else sibling_link_form
+        )
+        _set_auto_id(sibling_link_form, "id_sibling_link_%s")
+        partner_link_form = (
+            ExistingPartnershipForm(
+                exclude_pk=person.pk,
+                person_labels=person_labels,
+                people=all_people,
+            )
+            if partner_link_form is None
+            else partner_link_form
+        )
+        _set_auto_id(partner_link_form, "id_partner_link_%s")
+        context.update(
+            {
+                "person_revision": person_form.instance.revision,
+                "person_form": person_form,
+                "event_add_form": event_add_form,
+                "parent_form": parent_form,
+                "partner_form": partner_form,
+                "child_form": child_form,
+                "sibling_form": sibling_form,
+                "parent_link_form": parent_link_form,
+                "child_link_form": child_link_form,
+                "sibling_link_form": sibling_link_form,
+                "partner_link_form": partner_link_form,
+            }
+        )
     return context
 
 
@@ -448,29 +549,15 @@ def _tree_url(pk: str) -> str:
 
 
 def _tree_data(people: list[Person]) -> dict[str, Any]:
-    birth_dates: dict[str, tuple[int | None, int | None, int | None]] = {}
-    death_dates: dict[str, tuple[int | None, int | None, int | None]] = {}
-    events = LifeEvent.objects.filter(
-        kind__in=(LifeEvent.Kind.BIRTH, LifeEvent.Kind.DEATH)
-    ).values_list("person_id", "kind", "year", "month", "day")
-    for person_id, kind, year, month, day in events:
-        if kind == LifeEvent.Kind.BIRTH:
-            birth_dates[person_id] = (year, month, day)
-        else:
-            death_dates[person_id] = (year, month, day)
-
-    people_data = []
-    for person in people:
-        birth = _compact_date(*birth_dates.get(person.pk, (None, None, None)))
-        death = _compact_date(*death_dates.get(person.pk, (None, None, None)))
-        dates = " – ".join(part for part in (birth, death) if part)
-        people_data.append(
-            {
-                "id": person.pk,
-                "name": str(person),
-                "dates": dates,
-            }
-        )
+    labels = life_span_labels(people)
+    people_data = [
+        {
+            "id": person.pk,
+            "name": str(person),
+            "dates": labels.get(person.pk, ""),
+        }
+        for person in people
+    ]
     parent_data = [
         [parent_id, child_id]
         for parent_id, child_id in ParentChild.objects.values_list(
@@ -508,7 +595,10 @@ def _tree_page_context(
     people: list[Person],
     focus_person: Person | None,
     panel_overrides: dict[str, Any] | None = None,
+    person_form: PersonForm | None = None,
+    next_url: str = "",
 ) -> dict[str, Any]:
+    can_edit = _can_edit(request)
     context: dict[str, Any] = {
         "tree_data": _tree_data(people),
         "focus_id": focus_person.pk if focus_person is not None else "",
@@ -517,21 +607,27 @@ def _tree_page_context(
             "hide_parents": _("Hide parents"),
             "show_children": _("Show children"),
             "hide_children": _("Hide children"),
-            "no_matches": _("No matches."),
             "panel_error": _("Could not load profile."),
             "retry": _("Retry"),
         },
-        "can_edit": _can_edit(request),
+        "can_edit": can_edit,
         "can_administer": _can_administer(request),
         "person": None,
+        "next_url": next_url,
+        "language_next_url": next_url or reverse("main:index"),
     }
+    if can_edit:
+        context["person_form"] = PersonForm() if person_form is None else person_form
     if focus_person is not None:
+        detail_overrides: dict[str, Any] = {
+            "next_url": _tree_url(focus_person.pk),
+            **(panel_overrides or {}),
+        }
         context.update(
             _person_detail_context(
                 request,
                 focus_person,
-                next_url=_tree_url(focus_person.pk),
-                **(panel_overrides or {}),
+                **detail_overrides,
             )
         )
     return context
@@ -551,7 +647,12 @@ def tree(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "main/tree.html",
-        _tree_page_context(request, people, focus_person),
+        _tree_page_context(
+            request,
+            people,
+            focus_person,
+            next_url=request.get_full_path() if focus_person is None else "",
+        ),
     )
 
 
@@ -575,8 +676,12 @@ def _render_form_response(
 ) -> HttpResponse:
     next_url = _safe_next(request)
     if next_url and next_url.split("?", 1)[0] == reverse("main:index"):
-        return _render_tree(request, person, panel_overrides=overrides)
-    return _render_person_detail(request, person, **overrides)
+        return _render_tree(
+            request,
+            person,
+            panel_overrides={**overrides, "next_url": next_url},
+        )
+    return _render_person_detail(request, person, next_url=next_url, **overrides)
 
 
 @login_required
@@ -1101,6 +1206,9 @@ def ancestry(request: HttpRequest, pk: str | None = None) -> HttpResponse:
         "fan": ancestor_fan(graph, graph_person),
         "descendant_chart": descendant_chart(graph, graph_person),
     }
+    context.update(
+        _person_detail_context(request, person, next_url=request.get_full_path())
+    )
     return render(request, "main/ancestry.html", context)
 
 
@@ -1114,8 +1222,13 @@ def relationships(request: HttpRequest) -> HttpResponse:
     relationship = None
     if source is not None and target is not None:
         relationship = describe_relationship(graph, source, target)
+    people = sorted(graph.people.values(), key=person_sort_key)
+    option_labels = person_option_labels(people)
     context = {
-        "people": sorted(graph.people.values(), key=person_sort_key),
+        "people": people,
+        "person_options": [
+            {"pk": person.pk, "label": option_labels[person.pk]} for person in people
+        ],
         "from_id": from_id if source is not None else "",
         "to_id": to_id if target is not None else "",
         "source": source,
@@ -1163,10 +1276,12 @@ def timeline(request: HttpRequest) -> HttpResponse:
     dated: dict[int, list[dict[str, Any]]] = {}
     undated: list[dict[str, Any]] = []
     for event in events:
+        date = _format_event_date(event)
         row = {
             "person": event.person,
             "kind": event.get_kind_display(),
-            "date": _format_event_date(event),
+            "date": date,
+            "show_date": bool(date) and (event.year is None or date != str(event.year)),
             "description": event.description,
             "place": event.place,
         }
@@ -1177,8 +1292,13 @@ def timeline(request: HttpRequest) -> HttpResponse:
     year_groups: list[dict[str, Any]] = [
         {"year": year, "events": dated[year]} for year in sorted(dated)
     ]
+    people = sorted(graph.people.values(), key=person_sort_key)
+    option_labels = person_option_labels(people)
     context = {
-        "people": sorted(graph.people.values(), key=person_sort_key),
+        "people": people,
+        "person_options": [
+            {"pk": person.pk, "label": option_labels[person.pk]} for person in people
+        ],
         "person_id": person_id,
         "branch_id": branch_id,
         "year_groups": year_groups,
@@ -1314,6 +1434,9 @@ def _render_gedcom_preview(
             "token": token,
             "file_name": file_name,
             "confirmation_error": confirmation_error,
+            # The preview is only ever the response to a POST, so a language
+            # switch must return to the upload page, which accepts GET.
+            "language_next_url": reverse("main:gedcom_import"),
         },
     )
 
@@ -1322,7 +1445,11 @@ def _render_gedcom_import_error(request: HttpRequest, message: str) -> HttpRespo
     return render(
         request,
         "main/gedcom_import.html",
-        {"form": GedcomImportForm(), "error": message},
+        {
+            "form": GedcomImportForm(),
+            "error": message,
+            "language_next_url": reverse("main:gedcom_import"),
+        },
     )
 
 

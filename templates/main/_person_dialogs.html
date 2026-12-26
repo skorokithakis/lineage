@@ -1,0 +1,137 @@
+{% load i18n %}
+{% trans "Edit person" as edit_person_title %}
+{% trans "Add parent" as add_parent_title %}
+{% trans "Add sibling" as add_sibling_title %}
+{% trans "Add partner" as add_partner_title %}
+{% trans "Add child" as add_child_title %}
+{% trans "Add event" as add_event_title %}
+{% trans "Edit event" as edit_event_title %}
+{% trans "Edit parent link" as edit_parent_link_title %}
+{% trans "Edit child link" as edit_child_link_title %}
+{% trans "Edit partnership" as edit_partnership_title %}
+{% trans "Add parent" as add_parent_submit %}
+{% trans "Link parent" as link_parent_submit %}
+{% trans "Add sibling" as add_sibling_submit %}
+{% trans "Link sibling" as link_sibling_submit %}
+{% trans "Add partner" as add_partner_submit %}
+{% trans "Link partner" as link_partner_submit %}
+{% trans "Add child" as add_child_submit %}
+{% trans "Link child" as link_child_submit %}
+{% url "main:parent_add" person.pk as parent_add_url %}
+{% url "main:parent_link_existing" person.pk as parent_link_existing_url %}
+{% url "main:sibling_add" person.pk as sibling_add_url %}
+{% url "main:sibling_link_existing" person.pk as sibling_link_existing_url %}
+{% url "main:partner_add" person.pk as partner_add_url %}
+{% url "main:partner_link_existing" person.pk as partner_link_existing_url %}
+{% url "main:child_add" person.pk as child_add_url %}
+{% url "main:child_link_existing" person.pk as child_link_existing_url %}
+
+<dialog class="dialog" id="dialog-person-edit" aria-labelledby="dialog-person-edit-title" aria-describedby="dialog-person-edit-subject"{% if person_form.errors %} data-dialog-autoshow{% endif %}>
+    <div class="dialog-header">
+        <h2 id="dialog-person-edit-title">{{ edit_person_title }}</h2>
+        <p class="dialog-subject" id="dialog-person-edit-subject">{{ person }}</p>
+    </div>
+    <div class="dialog-body">
+        <form id="form-person-edit" method="post" action="{% url "main:person_edit" person.pk %}">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <input type="hidden" name="revision" value="{{ person_revision }}">
+            {% include "main/_form.html" with form=person_form %}
+        </form>
+    </div>
+    <div class="dialog-footer">
+        <div class="dialog-actions">
+            <button type="button" class="button button-quiet" data-dialog-close>{% trans "Cancel" %}</button>
+            <button type="submit" class="button" form="form-person-edit">{% trans "Save person" %}</button>
+        </div>
+    </div>
+</dialog>
+
+{% include "main/_relative_dialog.html" with dialog_id="dialog-parent-add" title=add_parent_title new_form=parent_form existing_form=parent_link_form new_action=parent_add_url existing_action=parent_link_existing_url new_submit=add_parent_submit existing_submit=link_parent_submit %}
+
+{% if parents %}
+{% include "main/_relative_dialog.html" with dialog_id="dialog-sibling-add" title=add_sibling_title new_form=sibling_form existing_form=sibling_link_form new_action=sibling_add_url existing_action=sibling_link_existing_url new_submit=add_sibling_submit existing_submit=link_sibling_submit %}
+{% else %}
+<dialog class="dialog" id="dialog-sibling-add" aria-labelledby="dialog-sibling-add-title" aria-describedby="dialog-sibling-add-subject"{% if sibling_form.errors or sibling_link_form.errors %} data-dialog-autoshow{% endif %}>
+    <div class="dialog-header">
+        <h2 id="dialog-sibling-add-title">{{ add_sibling_title }}</h2>
+        <p class="dialog-subject" id="dialog-sibling-add-subject">{{ person }}</p>
+    </div>
+    <div class="dialog-body">
+        {% if sibling_form.non_field_errors or sibling_link_form.non_field_errors %}
+        {{ sibling_form.non_field_errors }}
+        {{ sibling_link_form.non_field_errors }}
+        {% else %}
+        <p class="empty">{% trans "Add a parent first." %}</p>
+        {% endif %}
+    </div>
+    <div class="dialog-footer">
+        <button type="button" class="button button-quiet" data-dialog-close>{% trans "Cancel" %}</button>
+    </div>
+</dialog>
+{% endif %}
+
+{% include "main/_relative_dialog.html" with dialog_id="dialog-partner-add" title=add_partner_title new_form=partner_form existing_form=partner_link_form new_action=partner_add_url existing_action=partner_link_existing_url new_submit=add_partner_submit existing_submit=link_partner_submit %}
+
+{% include "main/_relative_dialog.html" with dialog_id="dialog-child-add" title=add_child_title new_form=child_form existing_form=child_link_form new_action=child_add_url existing_action=child_link_existing_url new_submit=add_child_submit existing_submit=link_child_submit %}
+
+<dialog class="dialog" id="dialog-event-add" aria-labelledby="dialog-event-add-title" aria-describedby="dialog-event-add-subject"{% if event_add_form.errors %} data-dialog-autoshow{% endif %}>
+    <div class="dialog-header">
+        <h2 id="dialog-event-add-title">{{ add_event_title }}</h2>
+        <p class="dialog-subject" id="dialog-event-add-subject">{{ person }}</p>
+    </div>
+    <div class="dialog-body">
+        <form id="form-event-add" method="post" action="{% url "main:event_add" person.pk %}">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            {% include "main/_form.html" with form=event_add_form %}
+        </form>
+    </div>
+    <div class="dialog-footer">
+        <div class="dialog-actions">
+            <button type="button" class="button button-quiet" data-dialog-close>{% trans "Cancel" %}</button>
+            <button type="submit" class="button" form="form-event-add">{% trans "Add event" %}</button>
+        </div>
+    </div>
+</dialog>
+
+{% for relation in parents %}
+{% include "main/_link_edit_dialog.html" with relation=relation title=edit_parent_link_title %}
+{% endfor %}
+
+{% for relation in children %}
+{% include "main/_link_edit_dialog.html" with relation=relation title=edit_child_link_title %}
+{% endfor %}
+
+{% for relation in partners %}
+{% include "main/_partnership_edit_dialog.html" with relation=relation title=edit_partnership_title %}
+{% endfor %}
+
+{% for row in events %}
+<dialog class="dialog" id="dialog-event-{{ row.event.pk }}" aria-labelledby="dialog-event-{{ row.event.pk }}-title" aria-describedby="dialog-event-{{ row.event.pk }}-subject"{% if row.form.errors %} data-dialog-autoshow{% endif %}>
+    <div class="dialog-header">
+        <h2 id="dialog-event-{{ row.event.pk }}-title">{{ edit_event_title }}</h2>
+        <p class="dialog-subject" id="dialog-event-{{ row.event.pk }}-subject">{{ person }} · {{ row.event.get_kind_display }}</p>
+    </div>
+    <div class="dialog-body">
+        <form id="form-event-{{ row.event.pk }}" method="post" action="{% url "main:event_edit" person.pk row.event.pk %}">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <input type="hidden" name="revision" value="{{ row.revision }}">
+            {% include "main/_form.html" with form=row.form %}
+        </form>
+        <form id="form-event-delete-{{ row.event.pk }}" method="post" action="{% url "main:event_delete" person.pk row.event.pk %}">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <input type="hidden" name="revision" value="{{ row.revision }}">
+        </form>
+    </div>
+    <div class="dialog-footer">
+        <button type="submit" class="button button-danger dialog-delete" form="form-event-delete-{{ row.event.pk }}">{% trans "Delete event" %}</button>
+        <div class="dialog-actions">
+            <button type="button" class="button button-quiet" data-dialog-close>{% trans "Cancel" %}</button>
+            <button type="submit" class="button" form="form-event-{{ row.event.pk }}">{% trans "Save event" %}</button>
+        </div>
+    </div>
+</dialog>
+{% endfor %}

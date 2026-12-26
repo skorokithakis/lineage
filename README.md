@@ -4,11 +4,15 @@ A private family tree, in English and Greek, built on Django.
 
 ## Using Lineage
 
-Anonymous visitors see the sign-in form at `/`; all family views require an authenticated account. Use the language selector in the header to switch between English and Greek. Names and descriptions are shown as entered.
+Anonymous visitors see the sign-in form at `/`; all family views require an authenticated account. Names and descriptions are shown as entered.
 
-- **Tree**: interactive canvas for the selected person, with search, pan, zoom, branch expansion and refocus. Selecting a person opens the docked editable profile.
-- **People**: searchable list, adding people, and links to full profiles.
-- **Ancestry**: reachable from the header or a person profile. Shows a radial ancestor fan covering up to four generations (teal first parent line, blue second parent line) and a descendant chart covering up to five generations. The view flags when further ancestors or descendants exist beyond those caps. The fan has two parent slots per person and prefers biological parents; any additional parents omitted from it are flagged by name.
+The app bar holds the global person search, the main navigation and the account menu. Search suggests people with their life spans; choosing one moves the tree to that person or opens their profile on other pages, and “Show all matches” opens the People list filtered by the query. The account menu switches language, offers Import GEDCOM and Administration to administrators, and signs out; signed-out pages show the language choices directly.
+
+A person's header appears on their profile, in the tree panel and on their ancestry page. It shows their name and life span, tabs for Profile, Tree, Ancestry, Timeline and Relationships, and an editor toolbar with Edit, Add relative (Parent, Sibling, Partner, Child) and Add event. Editing forms open in dialogs; removals inside them can be undone from History.
+
+- **Tree**: interactive canvas for the selected person, with pan, zoom, branch expansion and refocus. Selecting a person opens the docked editable profile.
+- **People**: searchable list with life spans, an Add person dialog, and links to full profiles.
+- **Ancestry**: reachable from a person's header. Shows a radial ancestor fan covering up to four generations (teal first parent line, blue second parent line) and a descendant chart covering up to five generations. The view flags when further ancestors or descendants exist beyond those caps. The fan has two parent slots per person and prefers biological parents; any additional parents omitted from it are flagged by name.
 - **Relationships**: finds the shortest relationship between two people, describes it with sex-aware kinship terms (neutral terms when sex is unknown or other), and highlights the path. Unusual paths fall back to a related-to description while still showing the highlighted path.
 - **Timeline**: life events grouped by year, with person and branch filters. The branch filter covers the selected person, their descendants and their partners. Undated events, including qualified Gramps dates stored as description text, appear in a separate group with their descriptions.
 - **History**: attributed editing history with undo; an undo is refused when it would overwrite later edits.

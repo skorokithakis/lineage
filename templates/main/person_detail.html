@@ -5,10 +5,7 @@
 {% block title %}{{ person }}{% endblock %}
 
 {% block content %}
-<nav class="breadcrumb" aria-label="{% trans "Breadcrumb" %}">
-    <a href="{% url "main:people" %}">&larr; {% trans "People" %}</a>
-</nav>
-{% include "main/_profile_panel.html" %}
+{% include "main/_profile_panel.html" with current_view="profile" %}
 {% endblock %}
 
 {% block scripts %}

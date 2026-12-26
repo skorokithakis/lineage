@@ -1,31 +1,6 @@
 {% load i18n %}
-
-<header class="person-head">
-    <h1>{{ person }}</h1>
-    <p class="person-meta">
-        {% if birth_date %}<span>{% trans "Born" %} {{ birth_date }}</span>{% endif %}
-        {% if death_date %}<span>{% trans "Died" %} {{ death_date }}</span>{% endif %}
-        {% if person.sex %}<span>{% trans "Sex" %}: {{ person.get_sex_display }}</span>{% endif %}
-    </p>
-    <nav class="profile-links" aria-label="{% trans "Profile views" %}">
-        <a href="{% url "main:person_ancestry" person.pk %}">{% trans "Ancestry" %}</a>
-        <a href="{% url "main:timeline" %}?person={{ person.pk }}">{% trans "Timeline" %}</a>
-        <a href="{% url "main:relationships" %}?from={{ person.pk }}">{% trans "Relationships" %}</a>
-    </nav>
-</header>
-
-{% if can_edit %}
-<details class="disclosure"{% if person_form.errors %} open{% endif %}>
-    <summary>{% trans "Edit person" %}</summary>
-    <form method="post" action="{% url "main:person_edit" person.pk %}">
-        {% csrf_token %}
-        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-        <input type="hidden" name="revision" value="{{ person_revision }}">
-        {{ person_form.as_p }}
-        <button type="submit" class="button">{% trans "Save" %}</button>
-    </form>
-</details>
-{% endif %}
+{% firstof current_view "tree" as person_view %}
+{% include "main/_person_header.html" with current_view=person_view %}
 
 <section class="relations" aria-label="{% trans "Relatives" %}">
     <div class="relation-column">
@@ -34,51 +9,18 @@
         <ul class="relation-list">
             {% for relation in parents %}
             <li>
-                <a href="{% url "main:person_detail" relation.person.pk %}">{{ relation.person }}</a>
-                <span class="relation-detail">{{ relation.kind }}</span>
-                {% if can_edit %}
-                <details class="disclosure relation-edit"{% if relation.form.errors %} open{% endif %}>
-                    <summary>{% trans "Edit" %}</summary>
-                    <form method="post" action="{% url "main:parent_link_edit" person.pk relation.link.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ relation.revision }}">
-                        {{ relation.form.as_p }}
-                        <button type="submit" class="button">{% trans "Save" %}</button>
-                    </form>
-                    <form method="post" action="{% url "main:parent_link_delete" person.pk relation.link.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ relation.revision }}">
-                        <button type="submit" class="button button-danger">{% trans "Delete" %}</button>
-                    </form>
-                </details>
-                {% endif %}
+                <a class="relation-name" href="{% url "main:person_detail" relation.person.pk %}">{{ relation.person }}</a>
+                <div class="relation-meta">
+                    <span class="relation-detail">{% if relation.life_span %}{{ relation.life_span }} · {% endif %}{{ relation.kind }}</span>
+                    {% if can_edit %}
+                    <button type="button" class="button button-quiet button-small row-edit" data-dialog-open="dialog-link-{{ relation.link.pk }}">{% trans "Edit" %}</button>
+                    {% endif %}
+                </div>
             </li>
             {% endfor %}
         </ul>
         {% else %}
         <p class="empty">{% trans "None" %}</p>
-        {% endif %}
-        {% if can_edit %}
-        <details class="disclosure"{% if parent_form.errors %} open{% endif %}>
-            <summary>{% trans "Add parent" %}</summary>
-            <form method="post" action="{% url "main:parent_add" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ parent_form.as_p }}
-                <button type="submit" class="button">{% trans "Add" %}</button>
-            </form>
-        </details>
-        <details class="disclosure"{% if parent_link_form.errors %} open{% endif %}>
-            <summary>{% trans "Link existing parent" %}</summary>
-            <form method="post" action="{% url "main:parent_link_existing" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ parent_link_form.as_p }}
-                <button type="submit" class="button">{% trans "Link" %}</button>
-            </form>
-        </details>
         {% endif %}
     </div>
 
@@ -88,32 +30,17 @@
         <ul class="relation-list">
             {% for sibling in siblings %}
             <li>
-                <a href="{% url "main:person_detail" sibling.pk %}">{{ sibling }}</a>
+                <a class="relation-name" href="{% url "main:person_detail" sibling.person.pk %}">{{ sibling.person }}</a>
+                {% if sibling.life_span %}
+                <div class="relation-meta">
+                    <span class="relation-detail">{{ sibling.life_span }}</span>
+                </div>
+                {% endif %}
             </li>
             {% endfor %}
         </ul>
         {% else %}
         <p class="empty">{% trans "None" %}</p>
-        {% endif %}
-        {% if can_edit %}
-        <details class="disclosure"{% if sibling_form.errors %} open{% endif %}>
-            <summary>{% trans "Add sibling" %}</summary>
-            <form method="post" action="{% url "main:sibling_add" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ sibling_form.as_p }}
-                <button type="submit" class="button">{% trans "Add" %}</button>
-            </form>
-        </details>
-        <details class="disclosure"{% if sibling_link_form.errors %} open{% endif %}>
-            <summary>{% trans "Link existing sibling" %}</summary>
-            <form method="post" action="{% url "main:sibling_link_existing" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ sibling_link_form.as_p }}
-                <button type="submit" class="button">{% trans "Link" %}</button>
-            </form>
-        </details>
         {% endif %}
     </div>
 
@@ -123,51 +50,18 @@
         <ul class="relation-list">
             {% for relation in partners %}
             <li>
-                <a href="{% url "main:person_detail" relation.person.pk %}">{{ relation.person }}</a>
-                <span class="relation-detail">{{ relation.kind }}{% if relation.dates %} · {{ relation.dates }}{% endif %}</span>
-                {% if can_edit %}
-                <details class="disclosure relation-edit"{% if relation.form.errors %} open{% endif %}>
-                    <summary>{% trans "Edit" %}</summary>
-                    <form method="post" action="{% url "main:partnership_edit" person.pk relation.partnership.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ relation.revision }}">
-                        {{ relation.form.as_p }}
-                        <button type="submit" class="button">{% trans "Save" %}</button>
-                    </form>
-                    <form method="post" action="{% url "main:partnership_delete" person.pk relation.partnership.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ relation.revision }}">
-                        <button type="submit" class="button button-danger">{% trans "Delete" %}</button>
-                    </form>
-                </details>
-                {% endif %}
+                <a class="relation-name" href="{% url "main:person_detail" relation.person.pk %}">{{ relation.person }}</a>
+                <div class="relation-meta">
+                    <span class="relation-detail">{% if relation.life_span %}{{ relation.life_span }} · {% endif %}{{ relation.kind }}{% if relation.dates %} · {{ relation.dates }}{% endif %}</span>
+                    {% if can_edit %}
+                    <button type="button" class="button button-quiet button-small row-edit" data-dialog-open="dialog-partnership-{{ relation.partnership.pk }}">{% trans "Edit" %}</button>
+                    {% endif %}
+                </div>
             </li>
             {% endfor %}
         </ul>
         {% else %}
         <p class="empty">{% trans "None" %}</p>
-        {% endif %}
-        {% if can_edit %}
-        <details class="disclosure"{% if partner_form.errors %} open{% endif %}>
-            <summary>{% trans "Add partner" %}</summary>
-            <form method="post" action="{% url "main:partner_add" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ partner_form.as_p }}
-                <button type="submit" class="button">{% trans "Add" %}</button>
-            </form>
-        </details>
-        <details class="disclosure"{% if partner_link_form.errors %} open{% endif %}>
-            <summary>{% trans "Link existing partner" %}</summary>
-            <form method="post" action="{% url "main:partner_link_existing" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ partner_link_form.as_p }}
-                <button type="submit" class="button">{% trans "Link" %}</button>
-            </form>
-        </details>
         {% endif %}
     </div>
 
@@ -177,51 +71,18 @@
         <ul class="relation-list">
             {% for relation in children %}
             <li>
-                <a href="{% url "main:person_detail" relation.person.pk %}">{{ relation.person }}</a>
-                <span class="relation-detail">{{ relation.kind }}</span>
-                {% if can_edit %}
-                <details class="disclosure relation-edit"{% if relation.form.errors %} open{% endif %}>
-                    <summary>{% trans "Edit" %}</summary>
-                    <form method="post" action="{% url "main:parent_link_edit" person.pk relation.link.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ relation.revision }}">
-                        {{ relation.form.as_p }}
-                        <button type="submit" class="button">{% trans "Save" %}</button>
-                    </form>
-                    <form method="post" action="{% url "main:parent_link_delete" person.pk relation.link.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ relation.revision }}">
-                        <button type="submit" class="button button-danger">{% trans "Delete" %}</button>
-                    </form>
-                </details>
-                {% endif %}
+                <a class="relation-name" href="{% url "main:person_detail" relation.person.pk %}">{{ relation.person }}</a>
+                <div class="relation-meta">
+                    <span class="relation-detail">{% if relation.life_span %}{{ relation.life_span }} · {% endif %}{{ relation.kind }}</span>
+                    {% if can_edit %}
+                    <button type="button" class="button button-quiet button-small row-edit" data-dialog-open="dialog-link-{{ relation.link.pk }}">{% trans "Edit" %}</button>
+                    {% endif %}
+                </div>
             </li>
             {% endfor %}
         </ul>
         {% else %}
         <p class="empty">{% trans "None" %}</p>
-        {% endif %}
-        {% if can_edit %}
-        <details class="disclosure"{% if child_form.errors %} open{% endif %}>
-            <summary>{% trans "Add child" %}</summary>
-            <form method="post" action="{% url "main:child_add" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ child_form.as_p }}
-                <button type="submit" class="button">{% trans "Add" %}</button>
-            </form>
-        </details>
-        <details class="disclosure"{% if child_link_form.errors %} open{% endif %}>
-            <summary>{% trans "Link existing child" %}</summary>
-            <form method="post" action="{% url "main:child_link_existing" person.pk %}">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                {{ child_link_form.as_p }}
-                <button type="submit" class="button">{% trans "Link" %}</button>
-            </form>
-        </details>
         {% endif %}
     </div>
 </section>
@@ -240,22 +101,7 @@
             </div>
             {% if can_edit %}
             <div class="event-actions">
-                <details class="disclosure"{% if row.form.errors %} open{% endif %}>
-                    <summary>{% trans "Edit" %}</summary>
-                    <form method="post" action="{% url "main:event_edit" person.pk row.event.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ row.revision }}">
-                        {{ row.form.as_p }}
-                        <button type="submit" class="button">{% trans "Save" %}</button>
-                    </form>
-                    <form method="post" action="{% url "main:event_delete" person.pk row.event.pk %}">
-                        {% csrf_token %}
-                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                        <input type="hidden" name="revision" value="{{ row.revision }}">
-                        <button type="submit" class="button button-danger">{% trans "Delete" %}</button>
-                    </form>
-                </details>
+                <button type="button" class="button button-quiet button-small" data-dialog-open="dialog-event-{{ row.event.pk }}">{% trans "Edit" %}</button>
             </div>
             {% endif %}
         </li>
@@ -264,15 +110,8 @@
     {% else %}
     <p class="empty">{% trans "No life events." %}</p>
     {% endif %}
-    {% if can_edit %}
-    <details class="disclosure"{% if event_add_form.errors %} open{% endif %}>
-        <summary>{% trans "Add life event" %}</summary>
-        <form method="post" action="{% url "main:event_add" person.pk %}">
-            {% csrf_token %}
-            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-            {{ event_add_form.as_p }}
-            <button type="submit" class="button">{% trans "Add" %}</button>
-        </form>
-    </details>
-    {% endif %}
 </section>
+
+{% if can_edit %}
+{% include "main/_person_dialogs.html" %}
+{% endif %}

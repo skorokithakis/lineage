@@ -15,11 +15,6 @@
         </div>
         {% if person %}
         <div class="tree-toolbar">
-            <form class="tree-search" id="tree-search-form" role="search" action="{% url "main:index" %}" method="get">
-                <label class="visually-hidden" for="tree-search">{% trans "Search people" %}</label>
-                <input id="tree-search" type="search" name="q" autocomplete="off" placeholder="{% trans "Search people" %}" aria-controls="tree-search-results" aria-expanded="false" aria-autocomplete="list">
-                <ul class="tree-search-results" id="tree-search-results" role="listbox" hidden></ul>
-            </form>
             <div class="tree-controls" role="group" aria-label="{% trans "Canvas controls" %}">
                 <button type="button" class="button button-quiet" data-action="zoom-out" aria-label="{% trans "Zoom out" %}">−</button>
                 <button type="button" class="button button-quiet" data-action="zoom-in" aria-label="{% trans "Zoom in" %}">+</button>
@@ -29,17 +24,28 @@
         </div>
         <p class="tree-hint">{% trans "Drag to pan. Scroll or pinch to zoom." %}</p>
         {% else %}
-        <p class="tree-empty">{% trans "No people yet." %}{% if can_administer %} <a href="{% url "main:gedcom_import" %}">{% trans "Import GEDCOM" %}</a>{% endif %}</p>
+        <div class="tree-empty">
+            <p class="empty">{% trans "No people yet." %}</p>
+            {% if can_edit or can_administer %}
+            <div class="empty-actions">
+                {% if can_edit %}<button type="button" class="button" data-dialog-open="dialog-person-add">{% trans "Add person" %}</button>{% endif %}
+                {% if can_administer %}<a class="button button-quiet" href="{% url "main:gedcom_import" %}">{% trans "Import GEDCOM" %}</a>{% endif %}
+            </div>
+            {% endif %}
+        </div>
         {% endif %}
     </div>
     <aside class="tree-panel" id="tree-panel" aria-label="{% trans "Person" %}">
         <div class="tree-panel-content" id="tree-panel-content">
             {% if person %}
-            {% include "main/_profile_panel.html" %}
+            {% include "main/_profile_panel.html" with current_view="tree" %}
             {% endif %}
         </div>
     </aside>
 </div>
+{% if not person and can_edit %}
+{% include "main/_add_person_dialog.html" %}
+{% endif %}
 {% endblock %}
 
 {% block scripts %}

@@ -225,6 +225,12 @@ msgstr "φύλο"
 msgid "Main"
 msgstr "Κύριο"
 
+msgid "Skip to main content"
+msgstr "Μετάβαση στο κύριο περιεχόμενο"
+
+msgid "Administration"
+msgstr "Διαχείριση"
+
 msgid "People"
 msgstr "Άτομα"
 
@@ -248,6 +254,15 @@ msgstr "Αναζήτηση με όνομα"
 
 msgid "Search"
 msgstr "Αναζήτηση"
+
+msgid "Search suggestions"
+msgstr "Προτάσεις αναζήτησης"
+
+msgid "Show all matches"
+msgstr "Εμφάνιση όλων των αποτελεσμάτων"
+
+msgid "Results for"
+msgstr "Αποτελέσματα για"
 
 msgid "Clear"
 msgstr "Καθαρισμός"
@@ -400,6 +415,93 @@ msgstr "Ημέρα λήξης"
 
 msgid "Add sibling"
 msgstr "Προσθήκη αδελφού"
+
+msgid "Person actions"
+msgstr "Ενέργειες ατόμου"
+
+msgid "Add relative"
+msgstr "Νέος συγγενής"
+
+msgid "Parent"
+msgstr "Γονέας"
+
+msgid "Sibling"
+msgstr "Αδελφός ή αδελφή"
+
+msgid "Partner"
+msgstr "Σύντροφος"
+
+msgid "Child"
+msgstr "Παιδί"
+
+msgid "Add event"
+msgstr "Νέο γεγονός"
+
+msgid "Edit event"
+msgstr "Επεξεργασία γεγονότος"
+
+msgid "Edit parent link"
+msgstr "Επεξεργασία σύνδεσης γονέα"
+
+msgid "Edit child link"
+msgstr "Επεξεργασία σύνδεσης παιδιού"
+
+msgid "Edit partnership"
+msgstr "Επεξεργασία σχέσης συντρόφων"
+
+msgid "Mode"
+msgstr "Λειτουργία"
+
+msgid "New person"
+msgstr "Νέο άτομο"
+
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+msgid "Remove link"
+msgstr "Αφαίρεση σύνδεσης"
+
+msgid "Remove partnership"
+msgstr "Αφαίρεση σχέσης συντρόφων"
+
+msgid "Delete event"
+msgstr "Διαγραφή γεγονότος"
+
+msgid "Save person"
+msgstr "Αποθήκευση"
+
+msgid "Save event"
+msgstr "Αποθήκευση"
+
+msgid "Save link"
+msgstr "Αποθήκευση"
+
+msgid "Save partnership"
+msgstr "Αποθήκευση"
+
+msgid "Link parent"
+msgstr "Σύνδεση γονέα"
+
+msgid "Link sibling"
+msgstr "Σύνδεση αδελφού"
+
+msgid "Link partner"
+msgstr "Σύνδεση συντρόφου"
+
+msgid "Link child"
+msgstr "Σύνδεση παιδιού"
+
+msgid "Date"
+msgstr "Ημερομηνία"
+
+msgid "Start date"
+msgstr "Ημερομηνία έναρξης"
+
+msgid "End date"
+msgstr "Ημερομηνία λήξης"
+
+msgid "For an approximate or qualified date, for example ABT 1900. Leave the date parts empty."
+msgstr "Για κατά προσέγγιση ή μη ακριβή ημερομηνία, για παράδειγμα ABT 1900. Αφήστε τα πεδία ημερομηνίας κενά."
 
 msgid "Add a parent first."
 msgstr "Προσθέστε πρώτα έναν γονέα."

@@ -8,40 +8,60 @@
     <link href="{% static "css/main.css" %}" rel="stylesheet">
 </head>
 <body>
-    <header class="site-header">
+    <a class="skip-link" href="#main-content">{% trans "Skip to main content" %}</a>
+    <header class="app-bar">
         <a class="brand" href="{% url "main:index" %}">Lineage</a>
         {% if request.user.is_authenticated %}
+        {% with url_name=request.resolver_match.url_name %}
         <nav class="site-nav" aria-label="{% trans "Main" %}">
-            <a href="{% url "main:index" %}">{% trans "Tree" %}</a>
-            <a href="{% url "main:people" %}">{% trans "People" %}</a>
-            <a href="{% url "main:ancestry" %}">{% trans "Ancestry" %}</a>
-            <a href="{% url "main:relationships" %}">{% trans "Relationships" %}</a>
-            <a href="{% url "main:timeline" %}">{% trans "Timeline" %}</a>
-            <a href="{% url "main:history" %}">{% trans "History" %}</a>
+            <a href="{% url "main:index" %}"{% if url_name == "index" %} aria-current="page"{% endif %}>{% trans "Tree" %}</a>
+            <a href="{% url "main:people" %}"{% if url_name == "people" or url_name == "person_add" or url_name == "person_detail" or url_name == "person_edit" or url_name == "ancestry" or url_name == "person_ancestry" %} aria-current="page"{% endif %}>{% trans "People" %}</a>
+            <a href="{% url "main:timeline" %}"{% if url_name == "timeline" %} aria-current="page"{% endif %}>{% trans "Timeline" %}</a>
+            <a href="{% url "main:relationships" %}"{% if url_name == "relationships" %} aria-current="page"{% endif %}>{% trans "Relationships" %}</a>
+            <a href="{% url "main:history" %}"{% if url_name == "history" %} aria-current="page"{% endif %}>{% trans "History" %}</a>
         </nav>
+        {% endwith %}
         {% endif %}
-        <div class="site-tools">
-            <form class="language-form" method="post" action="{% url "main:set_language" %}">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                <label class="visually-hidden" for="language-select">{% trans "Language" %}</label>
-                <select id="language-select" name="language">
-                    {% get_available_languages as languages %}
-                    {% for code, name in languages %}
-                    <option value="{{ code }}"{% if code == language_code %} selected{% endif %}>{{ name }}</option>
-                    {% endfor %}
-                </select>
-                <button type="submit" class="button button-quiet">{% trans "Change language" %}</button>
-            </form>
+        <div class="app-search">
             {% if request.user.is_authenticated %}
-            <form method="post" action="{% url "main:logout" %}">
-                {% csrf_token %}
-                <button type="submit" class="button button-quiet">{% trans "Sign out" %}</button>
+            <form class="person-search" id="person-search-form" role="search" action="{% url "main:people" %}" method="get" data-search-url="{% url "main:person_search" %}" data-no-matches="{% trans "No matches." %}" data-show-all="{% trans "Show all matches" %}">
+                <label class="visually-hidden" for="person-search">{% trans "Search people" %}</label>
+                <input id="person-search" type="search" name="q" autocomplete="off" placeholder="{% trans "Search people" %}" role="combobox" aria-controls="person-search-results" aria-expanded="false" aria-autocomplete="list" aria-haspopup="listbox">
+                <ul class="person-search-results" id="person-search-results" role="listbox" aria-label="{% trans "Search suggestions" %}" hidden></ul>
             </form>
             {% endif %}
         </div>
+        {% if request.user.is_authenticated %}
+        <div class="app-account">
+            <details class="menu">
+                <summary><span class="menu-button-label">{{ request.user.username }}</span><span class="menu-chevron" aria-hidden="true">▾</span></summary>
+                <div class="menu-panel">
+                    <div class="menu-group">
+                        <p class="menu-label">{% trans "Language" %}</p>
+                        {% include "_language_choices.html" with button_class="menu-item" %}
+                    </div>
+                    {% if request.user.can_administer %}
+                    <div class="menu-group">
+                        <a class="menu-item" href="{% url "main:gedcom_import" %}">{% trans "Import GEDCOM" %}</a>
+                        <a class="menu-item" href="{% url "admin:index" %}">{% trans "Administration" %}</a>
+                    </div>
+                    {% endif %}
+                    <div class="menu-group">
+                        <form method="post" action="{% url "main:logout" %}">
+                            {% csrf_token %}
+                            <button type="submit" class="menu-item">{% trans "Sign out" %}</button>
+                        </form>
+                    </div>
+                </div>
+            </details>
+        </div>
+        {% else %}
+        <div class="app-account">
+            {% include "_language_choices.html" with button_class="button button-quiet app-language-button" %}
+        </div>
+        {% endif %}
     </header>
-    <main class="{% block main_class %}page{% endblock %}">
+    <main class="{% block main_class %}page{% endblock %}" id="main-content">
         {% if messages %}
         <ul class="messages" role="status">
             {% for message in messages %}
@@ -52,6 +72,9 @@
         {% block content %}
         {% endblock %}
     </main>
+    <script src="{% static "js/menu.js" %}" defer></script>
+    <script src="{% static "js/person-search.js" %}" defer></script>
+    <script src="{% static "js/dialogs.js" %}" defer></script>
     {% block scripts %}
     {% endblock %}
 </body>

@@ -324,6 +324,12 @@ class TimelineTests(InsightsTestCase):
             [row["description"] for row in groups[0]["events"]],
             ["New year", "Birth record"],
         )
+        self.assertTrue(all(row["show_date"] for row in groups[0]["events"]))
+        self.assertEqual(
+            [(row["description"], row["show_date"]) for row in groups[2]["events"]],
+            [("Moved", False)],
+        )
+        self.assertContains(response, '<div class="timeline-date"></div>')
         undated = {row["description"] for row in response.context["undated_events"]}
         self.assertEqual(undated, {"", "Undated note"})
         self.assertContains(response, "Undated events")
@@ -354,12 +360,12 @@ class TimelineTests(InsightsTestCase):
         response = self.client.get("/timeline/", {"person": root.pk})
         years = [group["year"] for group in response.context["year_groups"]]
         self.assertEqual(years, [1900])
-        self.assertNotContains(response, "1960")
+        self.assertNotContains(response, "<h2>1960</h2>")
 
         response = self.client.get("/timeline/", {"branch": root.pk})
         years = [group["year"] for group in response.context["year_groups"]]
         self.assertEqual(years, [1900, 1930, 1950, 1960])
-        self.assertNotContains(response, "1940")
+        self.assertNotContains(response, "<h2>1940</h2>")
 
         response = self.client.get(
             "/timeline/", {"branch": root.pk, "person": outsider.pk}

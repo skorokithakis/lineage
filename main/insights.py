@@ -34,6 +34,40 @@ def compact_date(year: int | None, month: int | None, day: int | None) -> str:
     return format_partial_date(year, month, day)
 
 
+def life_span_labels(people: list[Person]) -> dict[str, str]:
+    if not people:
+        return {}
+    birth_dates: dict[str, tuple[int | None, int | None, int | None]] = {}
+    death_dates: dict[str, tuple[int | None, int | None, int | None]] = {}
+    events = LifeEvent.objects.filter(
+        person_id__in=[person.pk for person in people],
+        kind__in=(LifeEvent.Kind.BIRTH, LifeEvent.Kind.DEATH),
+    ).values_list("person_id", "kind", "year", "month", "day")
+    for person_id, kind, year, month, day in events:
+        if kind == LifeEvent.Kind.BIRTH:
+            birth_dates[person_id] = (year, month, day)
+        else:
+            death_dates[person_id] = (year, month, day)
+    labels: dict[str, str] = {}
+    for person in people:
+        birth = compact_date(*birth_dates.get(person.pk, (None, None, None)))
+        death = compact_date(*death_dates.get(person.pk, (None, None, None)))
+        labels[person.pk] = " – ".join(part for part in (birth, death) if part)
+    return labels
+
+
+def person_option_labels(people: list[Person]) -> dict[str, str]:
+    spans = life_span_labels(people)
+    return {
+        person.pk: (
+            f"{person.sort_name} ({spans[person.pk]})"
+            if spans.get(person.pk)
+            else person.sort_name
+        )
+        for person in people
+    }
+
+
 def _sex_rank(sex: str) -> int:
     if sex == Person.Sex.MALE:
         return 0

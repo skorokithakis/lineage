@@ -1,0 +1,37 @@
+{% load i18n %}
+<dialog class="dialog dialog-modes" id="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title" aria-describedby="{{ dialog_id }}-subject"{% if new_form.errors or existing_form.errors %} data-dialog-autoshow{% endif %}>
+    <div class="dialog-header">
+        <h2 id="{{ dialog_id }}-title">{{ title }}</h2>
+        <p class="dialog-subject" id="{{ dialog_id }}-subject">{{ person }}</p>
+    </div>
+    <fieldset class="mode-switch">
+        <legend class="visually-hidden">{% trans "Mode" %}</legend>
+        <input class="mode-input" type="radio" id="{{ dialog_id }}-mode-new" name="{{ dialog_id }}-mode" value="new"{% if not existing_form.errors %} checked{% endif %}>
+        <label for="{{ dialog_id }}-mode-new">{% trans "New person" %}</label>
+        <input class="mode-input" type="radio" id="{{ dialog_id }}-mode-existing" name="{{ dialog_id }}-mode" value="existing"{% if existing_form.errors %} checked{% endif %}>
+        <label for="{{ dialog_id }}-mode-existing">{% trans "Existing person" %}</label>
+    </fieldset>
+    <div class="dialog-body">
+        <div class="mode-pane" data-mode="new">
+            <form id="{{ dialog_id }}-form-new" method="post" action="{{ new_action }}">
+                {% csrf_token %}
+                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                {% include "main/_form.html" with form=new_form %}
+            </form>
+        </div>
+        <div class="mode-pane" data-mode="existing">
+            <form id="{{ dialog_id }}-form-existing" method="post" action="{{ existing_action }}">
+                {% csrf_token %}
+                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                {% include "main/_form.html" with form=existing_form %}
+            </form>
+        </div>
+    </div>
+    <div class="dialog-footer">
+        <div class="dialog-actions">
+            <button type="button" class="button button-quiet" data-dialog-close>{% trans "Cancel" %}</button>
+            <button type="submit" class="button" form="{{ dialog_id }}-form-new" data-mode="new">{{ new_submit }}</button>
+            <button type="submit" class="button" form="{{ dialog_id }}-form-existing" data-mode="existing">{{ existing_submit }}</button>
+        </div>
+    </div>
+</dialog>

@@ -3,7 +3,7 @@ import re
 from django.test import TestCase
 
 from .editing import edit
-from .models import Person, TreeRecord, User
+from .models import ParentChild, Person, TreeRecord, User
 
 
 class PersonSelectTests(TestCase):
@@ -84,6 +84,8 @@ class PersonSelectTests(TestCase):
         beth = self.person("Beth")
         carl = self.person("Carl", "adams")
         ann = self.person("Ann", "Adams")
+        parent = self.person("Parent", "Zulu")
+        self.save(ParentChild(parent=parent, child=target, kind="biological"))
         self.client.force_login(self.editor)
         response = self.client.get(f"/people/{target.pk}/")
         self.assertEqual(response.status_code, 200)
@@ -93,6 +95,7 @@ class PersonSelectTests(TestCase):
         expected_people = [
             (ann.pk, "Adams Ann"),
             (carl.pk, "adams Carl"),
+            (parent.pk, "Zulu Parent"),
             (beth.pk, "Beth"),
         ]
         for select_id in (
@@ -104,6 +107,25 @@ class PersonSelectTests(TestCase):
             with self.subTest(select_id=select_id):
                 tag, options = self.select(content, select_id)
                 self.assertIn("data-person-select", tag)
-                self.assertEqual(len(options), 4)
+                self.assertEqual(len(options), 5)
                 self.assertEqual(options[0][0], "")
                 self.assertEqual(options[1:], expected_people)
+
+    def test_failed_existing_person_submit_exposes_server_error_state(self) -> None:
+        person = self.person("Ελένη")
+        self.client.force_login(self.editor)
+        response = self.client.post(
+            f"/people/{person.pk}/parents/link/",
+            {"person": "", "kind": "biological"},
+        )
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        tag = re.search(r'<select\b[^>]*id="id_parent_link_person"[^>]*>', content)
+        self.assertIsNotNone(tag)
+        assert tag is not None
+        self.assertIn('aria-invalid="true"', tag.group(0))
+        self.assertIn('aria-describedby="id_parent_link_person_error"', tag.group(0))
+        self.assertIn(
+            '<ul class="errorlist" id="id_parent_link_person_error">', content
+        )
+        self.assertContains(response, "This field is required.")

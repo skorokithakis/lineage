@@ -10,6 +10,7 @@ urlpatterns = [
     path("", views.home, name="index"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("people/", views.people, name="people"),
+    path("people/search/", views.person_search, name="person_search"),
     path("import/", views.gedcom_import, name="gedcom_import"),
     path(
         "import/confirm/",

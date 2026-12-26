@@ -1,0 +1,12 @@
+{% load i18n %}{% get_current_language as language_code %}
+<div class="language-choices">
+    {% get_available_languages as languages %}
+    {% for code, name in languages %}
+    <form class="language-choice" method="post" action="{% url "main:set_language" %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% if request.method == 'POST' and language_next_url %}{{ language_next_url }}{% else %}{{ request.get_full_path }}{% endif %}">
+        <input type="hidden" name="language" value="{{ code }}">
+        <button type="submit" class="{{ button_class }}"{% if code == language_code %} aria-current="true"{% endif %}>{{ name }}</button>
+    </form>
+    {% endfor %}
+</div>

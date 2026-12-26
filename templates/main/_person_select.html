@@ -2,8 +2,8 @@
     <label for="{{ select_id }}">{{ label }}</label>
     <select id="{{ select_id }}" name="{{ name }}" data-person-select>
         <option value="">{{ empty_label }}</option>
-        {% for person in people %}
-        <option value="{{ person.pk }}"{% if person.pk == selected_id %} selected{% endif %}>{{ person.sort_name }}</option>
+        {% for option in person_options %}
+        <option value="{{ option.pk }}"{% if option.pk == selected_id %} selected{% endif %}>{{ option.label }}</option>
         {% endfor %}
     </select>
 </div>

@@ -1,0 +1,33 @@
+{% load i18n %}
+<header class="person-head">
+    <h1>{{ person }}</h1>
+    <p class="person-meta">
+        {% if birth_date %}<span>{% trans "Born" %} {{ birth_date }}</span>{% endif %}
+        {% if death_date %}<span>{% trans "Died" %} {{ death_date }}</span>{% endif %}
+        {% if person.sex %}<span>{% trans "Sex" %}: {{ person.get_sex_display }}</span>{% endif %}
+    </p>
+    <nav class="person-tabs" aria-label="{% trans "Profile views" %}">
+        <a href="{% url "main:person_detail" person.pk %}"{% if current_view == "profile" %} aria-current="page"{% endif %}>{% trans "Profile" %}</a>
+        {% if current_view != "tree" %}
+        <a href="{% url "main:index" %}?person={{ person.pk }}">{% trans "Tree" %}</a>
+        {% endif %}
+        <a href="{% url "main:person_ancestry" person.pk %}"{% if current_view == "ancestry" %} aria-current="page"{% endif %}>{% trans "Ancestry" %}</a>
+        <a href="{% url "main:timeline" %}?person={{ person.pk }}">{% trans "Timeline" %}</a>
+        <a href="{% url "main:relationships" %}?from={{ person.pk }}">{% trans "Relationships" %}</a>
+    </nav>
+    {% if can_edit %}
+    <div class="person-actions" role="group" aria-label="{% trans "Person actions" %}">
+        <button type="button" class="button button-quiet" data-dialog-open="dialog-person-edit">{% trans "Edit" %}</button>
+        <details class="menu person-menu">
+            <summary>{% trans "Add relative" %}<span class="menu-chevron" aria-hidden="true">▾</span></summary>
+            <div class="menu-panel person-menu-panel">
+                <button type="button" class="menu-item" data-dialog-open="dialog-parent-add">{% trans "Parent" %}</button>
+                <button type="button" class="menu-item" data-dialog-open="dialog-sibling-add">{% trans "Sibling" %}</button>
+                <button type="button" class="menu-item" data-dialog-open="dialog-partner-add">{% trans "Partner" %}</button>
+                <button type="button" class="menu-item" data-dialog-open="dialog-child-add">{% trans "Child" %}</button>
+            </div>
+        </details>
+        <button type="button" class="button button-quiet" data-dialog-open="dialog-event-add">{% trans "Add event" %}</button>
+    </div>
+    {% endif %}
+</header>

@@ -6,9 +6,6 @@
     const edgesSvg = document.getElementById("tree-edges");
     const nodesContainer = document.getElementById("tree-nodes");
     const panelContent = document.getElementById("tree-panel-content");
-    const searchForm = document.getElementById("tree-search-form");
-    const searchInput = document.getElementById("tree-search");
-    const searchResults = document.getElementById("tree-search-results");
     const dataElement = document.getElementById("tree-data");
     const labelsElement = document.getElementById("tree-labels");
     if (!canvas || !world || !edgesSvg || !nodesContainer || !dataElement) {
@@ -42,9 +39,6 @@
 
     const peopleById = new Map(people.map(function (person) {
         return [person.id, person];
-    }));
-    const normalizedNames = new Map(people.map(function (person) {
-        return [person.id, normalize(person.name)];
     }));
     const parentsByChild = new Map();
     const childrenByParent = new Map();
@@ -99,14 +93,6 @@
         return partnersByPerson.get(id) || [];
     }
 
-    function normalize(text) {
-        return text
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .toLowerCase()
-            .replace(/ς/g, "σ");
-    }
-
     let focusId = canvas.dataset.focus;
     if (!peopleById.has(focusId)) {
         focusId = people[0].id;
@@ -117,8 +103,6 @@
     let visible = new Set();
     let layout = null;
     let view = { x: 0, y: 0, scale: 1 };
-    let searchMatches = [];
-    let activeSearchIndex = -1;
 
     function computeVisible() {
         const result = new Set([focusId]);
@@ -851,73 +835,10 @@
         updateUrl();
     }
 
-    function hideSearchResults() {
-        searchResults.hidden = true;
-        searchInput.setAttribute("aria-expanded", "false");
-        searchResults.innerHTML = "";
-        activeSearchIndex = -1;
-    }
-
-    function renderSearchResults() {
-        searchResults.innerHTML = "";
-        searchInput.setAttribute("aria-expanded", "true");
-        searchResults.hidden = false;
-        if (!searchMatches.length) {
-            const empty = document.createElement("li");
-            empty.className = "tree-search-empty";
-            empty.textContent = labels.no_matches;
-            searchResults.appendChild(empty);
-            return;
-        }
-        searchMatches.forEach(function (person, index) {
-            const item = document.createElement("li");
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "tree-search-result";
-            if (index === activeSearchIndex) {
-                button.classList.add("is-active");
-            }
-            button.dataset.personId = person.id;
-            button.setAttribute("role", "option");
-            button.setAttribute(
-                "aria-selected",
-                index === activeSearchIndex ? "true" : "false"
-            );
-            const name = document.createElement("span");
-            name.textContent = person.name;
-            const dates = document.createElement("span");
-            dates.className = "tree-search-dates";
-            dates.textContent = person.dates || "";
-            button.appendChild(name);
-            button.appendChild(dates);
-            item.appendChild(button);
-            searchResults.appendChild(item);
-        });
-    }
-
-    function updateSearch() {
-        const query = normalize(searchInput.value.trim());
-        if (!query) {
-            hideSearchResults();
-            return;
-        }
-        const tokens = query.split(/\s+/).filter(Boolean);
-        searchMatches = people.filter(function (person) {
-            const name = normalizedNames.get(person.id);
-            return tokens.every(function (token) {
-                return name.includes(token);
-            });
-        }).slice(0, 12);
-        activeSearchIndex = searchMatches.length ? 0 : -1;
-        renderSearchResults();
-    }
-
-    function chooseSearchResult(id) {
+    function choosePerson(id) {
         if (!peopleById.has(id)) {
             return;
         }
-        hideSearchResults();
-        searchInput.value = "";
         focusId = id;
         selectedId = id;
         expandedUp = new Set([id]);
@@ -942,53 +863,13 @@
         }
     });
 
-    searchForm.addEventListener("submit", function (event) {
-        event.preventDefault();
-        if (searchMatches.length) {
-            chooseSearchResult(searchMatches[Math.max(0, activeSearchIndex)].id);
-        }
-    });
-
-    searchInput.addEventListener("input", updateSearch);
-
-    searchInput.addEventListener("keydown", function (event) {
-        if (searchResults.hidden) {
+    document.addEventListener("lineage:person-chosen", function (event) {
+        const id = event.detail.id;
+        if (!peopleById.has(id)) {
             return;
         }
-        if (event.key === "ArrowDown") {
-            event.preventDefault();
-            activeSearchIndex = Math.min(
-                activeSearchIndex + 1,
-                searchMatches.length - 1
-            );
-            renderSearchResults();
-        } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            activeSearchIndex = Math.max(activeSearchIndex - 1, 0);
-            renderSearchResults();
-        } else if (event.key === "Enter") {
-            event.preventDefault();
-            if (searchMatches.length) {
-                chooseSearchResult(
-                    searchMatches[Math.max(0, activeSearchIndex)].id
-                );
-            }
-        } else if (event.key === "Escape") {
-            hideSearchResults();
-        }
-    });
-
-    searchResults.addEventListener("click", function (event) {
-        const result = event.target.closest(".tree-search-result");
-        if (result) {
-            chooseSearchResult(result.dataset.personId);
-        }
-    });
-
-    document.addEventListener("pointerdown", function (event) {
-        if (!searchForm.contains(event.target)) {
-            hideSearchResults();
-        }
+        event.preventDefault();
+        choosePerson(id);
     });
 
     document.querySelectorAll(".tree-controls [data-action]").forEach(function (button) {
@@ -1011,7 +892,7 @@
     let dragPointerId = null;
 
     canvas.addEventListener("pointerdown", function (event) {
-        if (event.target.closest(".tree-toolbar, .tree-search-results, .tree-node, .tree-expand")) {
+        if (event.target.closest(".tree-toolbar, .tree-node, .tree-expand")) {
             return;
         }
         if (event.pointerType === "mouse" && event.button !== 0) {
@@ -1083,7 +964,7 @@
     canvas.addEventListener("pointercancel", endPointer);
 
     canvas.addEventListener("wheel", function (event) {
-        if (event.target.closest(".tree-toolbar, .tree-search-results")) {
+        if (event.target.closest(".tree-toolbar")) {
             return;
         }
         event.preventDefault();

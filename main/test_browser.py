@@ -2,7 +2,9 @@ import re
 from contextlib import contextmanager
 from unittest import mock
 
+from django.db import connection
 from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
 
 from . import views
 from .editing import edit, undo
@@ -39,10 +41,11 @@ class BrowserTestCase(TestCase):
         self.save(person)
         return person
 
-    def open_details_for(self, response, action: str) -> None:
+    def open_dialog_for(self, response, action: str) -> None:
         self.assertRegex(
             response.content.decode(),
-            r'(?s)<details[^>]*\bopen\b[^>]*>.*?action="' + re.escape(action) + '"',
+            r"(?s)<dialog[^>]*\bdata-dialog-autoshow\b[^>]*>"
+            r'(?:(?!</dialog>).)*?action="' + re.escape(action) + '"',
         )
 
 
@@ -97,6 +100,157 @@ class SignInTests(BrowserTestCase):
         self.assertEqual(response.headers["Location"], "/")
 
 
+class HeaderTests(BrowserTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.administrator = User.objects.create_user(
+            "administrator", password=PASSWORD, role=User.Role.ADMIN
+        )
+
+    def nav(self, content: str) -> str:
+        match = re.search(r'<nav class="site-nav".*?</nav>', content, re.DOTALL)
+        self.assertIsNotNone(match)
+        assert match is not None
+        return match.group(0)
+
+    def test_main_nav_marks_current_section_and_omits_ancestry(self) -> None:
+        person = self.person("Ελένη")
+        self.client.force_login(self.editor)
+        cases: tuple[tuple[str, dict[str, str], str], ...] = (
+            ("/", {}, "Tree"),
+            ("/people/", {}, "People"),
+            (f"/people/{person.pk}/", {}, "People"),
+            (f"/people/{person.pk}/ancestry/", {}, "People"),
+            ("/ancestry/", {}, "People"),
+            ("/timeline/", {}, "Timeline"),
+            ("/relationships/", {}, "Relationships"),
+            ("/history/", {}, "History"),
+        )
+        for url, params, label in cases:
+            with self.subTest(url=url):
+                content = self.client.get(url, params).content.decode()
+                nav = self.nav(content)
+                self.assertNotIn("/ancestry/", nav)
+                self.assertNotIn(">Ancestry<", nav)
+                current = re.findall(
+                    r'<a[^>]*aria-current="page"[^>]*>\s*(.*?)\s*</a>', nav
+                )
+                self.assertEqual(current, [label])
+        self.client.force_login(self.administrator)
+        content = self.client.get("/import/").content.decode()
+        self.assertNotIn('aria-current="page"', self.nav(content))
+
+    def test_account_menu_shows_admin_items_only_to_administrators(self) -> None:
+        for account in (self.viewer, self.editor):
+            with self.subTest(account=account.username):
+                self.client.force_login(account)
+                response = self.client.get("/")
+                self.assertContains(response, account.username)
+                self.assertContains(response, "Sign out")
+                self.assertNotContains(response, "Import GEDCOM")
+                self.assertNotContains(response, "Administration")
+                self.assertNotContains(response, 'href="/admin/"')
+        self.client.force_login(self.administrator)
+        response = self.client.get("/")
+        self.assertContains(response, "administrator")
+        self.assertContains(response, "Sign out")
+        self.assertContains(response, "Import GEDCOM")
+        self.assertContains(response, 'href="/admin/"')
+        self.assertContains(response, "Administration")
+
+    def test_header_forms_post_and_mark_the_current_language(self) -> None:
+        self.client.force_login(self.editor)
+        response = self.client.get("/")
+        header = re.search(
+            r'<header class="app-bar">.*?</header>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(header)
+        assert header is not None
+        header_html = header.group(0)
+        self.assertNotIn("<select", header_html)
+        self.assertNotIn("Change language", header_html)
+        menu = re.search(r'<details class="menu">.*?</details>', header_html, re.DOTALL)
+        self.assertIsNotNone(menu)
+        assert menu is not None
+        menu_html = menu.group(0)
+        forms = re.findall(r"<form\b[^>]*>", menu_html)
+        language_forms = [form for form in forms if 'action="/i18n/setlang/"' in form]
+        self.assertEqual(len(language_forms), 2)
+        for form in forms:
+            self.assertIn('method="post"', form)
+        self.assertIn('action="/logout/"', menu_html)
+        current = re.findall(
+            r'<button[^>]*aria-current="true"[^>]*>([^<]+)</button>',
+            menu_html,
+        )
+        self.assertEqual(current, ["English"])
+
+    def test_signed_out_header_has_languages_but_no_nav_or_menu(self) -> None:
+        response = self.client.get("/")
+        header = re.search(
+            r'<header class="app-bar">.*?</header>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(header)
+        assert header is not None
+        header_html = header.group(0)
+        self.assertNotIn('class="site-nav"', header_html)
+        self.assertNotIn('class="menu"', header_html)
+        self.assertNotIn("Sign out", header_html)
+        self.assertIn('action="/i18n/setlang/"', header_html)
+        self.assertIn("English", header_html)
+        self.assertIn("Ελληνικά", header_html)
+
+
+class PersonSearchTests(BrowserTestCase):
+    def test_endpoint_requires_sign_in(self) -> None:
+        response = self.client.get("/people/search/", {"q": "Ελένη"})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            response.headers["Location"].startswith("/?next=/people/search/")
+        )
+
+    def test_endpoint_matches_greek_without_accents_and_returns_life_span(self) -> None:
+        person = self.person("Ελένη", "Παππά")
+        self.person("Νίκος", "Παππάς")
+        self.save(
+            LifeEvent(person=person, kind="birth", year=1950),
+            LifeEvent(person=person, kind="death", year=2020),
+        )
+        self.client.force_login(self.viewer)
+        response = self.client.get("/people/search/", {"q": "ελενη παππα"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "results": [
+                    {
+                        "id": person.pk,
+                        "name": "Ελένη Παππά",
+                        "dates": "1950 – 2020",
+                        "url": f"/people/{person.pk}/",
+                    }
+                ]
+            },
+        )
+
+    def test_search_field_is_on_signed_in_pages_including_import(self) -> None:
+        administrator = User.objects.create_user(
+            "administrator", password=PASSWORD, role=User.Role.ADMIN
+        )
+        self.client.force_login(administrator)
+        for url in ("/", "/people/", "/import/"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'id="person-search-form"')
+                self.assertContains(response, 'data-search-url="/people/search/"')
+        self.assertEqual(Client().get("/").status_code, 200)
+        self.assertNotContains(Client().get("/"), 'id="person-search-form"')
+
+
 class PeopleTests(BrowserTestCase):
     def test_add_and_search_people_preserves_names(self) -> None:
         self.client.force_login(self.editor)
@@ -115,9 +269,71 @@ class PeopleTests(BrowserTestCase):
         response = self.client.get("/people/", {"q": "Παπαδοπούλου"})
         self.assertContains(response, "Ελένη Παπαδοπούλου")
         self.assertContains(response, "1 match")
+        self.assertContains(response, "Results for")
+        self.assertContains(response, "Παπαδοπούλου")
+        self.assertContains(response, "Clear")
+        self.assertNotContains(response, 'id="search"')
         response = self.client.get("/people/", {"q": "John"})
         self.assertNotContains(response, "Ελένη Παπαδοπούλου")
         self.assertContains(response, "No people match your search.")
+
+    def test_people_list_shows_life_spans_without_n_plus_one_queries(self) -> None:
+        first = self.person("Ελένη", "Παππά")
+        second = self.person("Ελένη", "Παππά")
+        self.person("Νίκος")
+        self.save(
+            LifeEvent(person=first, kind="birth", year=1950),
+            LifeEvent(person=first, kind="death", year=2020),
+            LifeEvent(person=second, kind="birth", year=1980),
+        )
+        self.client.force_login(self.viewer)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/people/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertRegex(
+            html,
+            r"<li>\s*<a[^>]*>Ελένη Παππά</a>\s*"
+            r'<span class="person-dates">1950 – 2020</span>\s*</li>',
+        )
+        self.assertRegex(
+            html,
+            r"<li>\s*<a[^>]*>Ελένη Παππά</a>\s*"
+            r'<span class="person-dates">1980</span>\s*</li>',
+        )
+        self.assertRegex(html, r"<li>\s*<a[^>]*>Νίκος</a>\s*</li>")
+        for index in range(5):
+            extra = self.person(f"Extra {index}")
+            self.save(LifeEvent(person=extra, kind="birth", year=1990))
+        with CaptureQueriesContext(connection) as more_queries:
+            response = self.client.get("/people/")
+        self.assertEqual(len(more_queries), len(queries))
+
+    def test_person_selects_and_relative_list_show_life_spans(self) -> None:
+        first = self.person("Ελένη", "Παππά")
+        second = self.person("Ελένη", "Παππά")
+        plain = self.person("Νίκος", "Παππάς")
+        focus = self.person("Γιώργος")
+        self.save(
+            LifeEvent(person=first, kind="birth", year=1950),
+            LifeEvent(person=first, kind="death", year=2020),
+            LifeEvent(person=second, kind="birth", year=1980),
+            ParentChild(parent=first, child=focus, kind="biological"),
+            ParentChild(parent=plain, child=focus, kind="biological"),
+        )
+        self.client.force_login(self.editor)
+        for url in ("/relationships/", "/timeline/"):
+            response = self.client.get(url)
+            self.assertContains(response, "Παππά Ελένη (1950 – 2020)")
+            self.assertContains(response, "Παππά Ελένη (1980)")
+            self.assertContains(response, "Παππάς Νίκος")
+            self.assertNotContains(response, "Παππάς Νίκος (")
+        profile = self.client.get(f"/people/{focus.pk}/")
+        self.assertContains(profile, "Παππά Ελένη (1950 – 2020)")
+        self.assertContains(profile, "Παππά Ελένη (1980)")
+        self.assertContains(profile, "Παππάς Νίκος")
+        self.assertNotContains(profile, "Παππάς Νίκος (")
+        self.assertContains(profile, "1950 – 2020 · Biological")
 
     def test_search_normalizes_greek_tokens_on_sqlite(self) -> None:
         person = self.person("Ελένη", "Παπαδοπούλου")
@@ -192,12 +408,285 @@ class PeopleTests(BrowserTestCase):
                 self.assertContains(response, text)
 
 
+class EmptyStateTests(BrowserTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.administrator = User.objects.create_user(
+            "administrator", password=PASSWORD, role=User.Role.ADMIN
+        )
+
+    def test_empty_tree_and_people_actions_by_role(self) -> None:
+        for account, can_add, can_import in (
+            (self.viewer, False, False),
+            (self.editor, True, False),
+            (self.administrator, True, True),
+        ):
+            self.client.force_login(account)
+            for url in ("/", "/people/"):
+                with self.subTest(account=account.username, url=url):
+                    response = self.client.get(url)
+                    self.assertContains(response, "No people yet.")
+                    if can_add:
+                        self.assertContains(
+                            response, 'data-dialog-open="dialog-person-add"'
+                        )
+                        self.assertContains(response, 'id="dialog-person-add"')
+                    else:
+                        self.assertNotContains(response, "Add person")
+                        self.assertNotContains(response, "dialog-person-add")
+                    if can_import:
+                        self.assertContains(response, "Import GEDCOM")
+                    else:
+                        self.assertNotContains(response, "Import GEDCOM")
+
+    def test_add_first_person_from_empty_tree(self) -> None:
+        self.client.force_login(self.editor)
+        response = self.client.get("/")
+        self.assertContains(response, 'form id="form-person-add"')
+        self.assertContains(response, 'name="next" value="/"')
+        response = self.client.post(
+            "/people/add/",
+            {
+                "given_name": "Submitted",
+                "surname": "x" * 201,
+                "sex": "",
+                "next": "/",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "dialog-person-add")
+        self.open_dialog_for(response, "/people/add/")
+        self.assertContains(response, "Ensure this value has at most 200 characters")
+        self.assertContains(response, 'value="Submitted"')
+        dialog = re.search(
+            r'<dialog[^>]*id="dialog-person-add".*?</dialog>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(dialog)
+        assert dialog is not None
+        next_match = re.search(r'name="next" value="([^"]+)"', dialog.group(0))
+        self.assertIsNotNone(next_match)
+        assert next_match is not None
+        next_url = next_match.group(1)
+        self.assertEqual(next_url, "/")
+        self.assertFalse(Person.objects.exists())
+        response = self.client.post(
+            "/people/add/",
+            {
+                "given_name": "Ελένη",
+                "surname": "",
+                "sex": "",
+                "next": next_url,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/")
+        response = self.client.get("/")
+        self.assertContains(response, "Ελένη")
+        self.assertContains(response, 'id="tree-canvas"')
+
+    def test_add_person_dialog_on_people_page(self) -> None:
+        self.client.force_login(self.editor)
+        response = self.client.get("/people/")
+        self.assertContains(response, 'id="dialog-person-add"')
+        self.assertContains(response, 'data-dialog-open="dialog-person-add"')
+        self.assertNotContains(response, 'class="disclosure')
+        self.assertNotContains(response, "add-person")
+        response = self.client.post(
+            "/people/add/",
+            {"given_name": "Submitted", "surname": "x" * 201, "sex": ""},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.open_dialog_for(response, "/people/add/")
+        self.assertContains(response, "Ensure this value has at most 200 characters")
+        self.assertContains(response, 'value="Submitted"')
+        dialog = re.search(
+            r'<dialog[^>]*id="dialog-person-add".*?</dialog>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(dialog)
+        assert dialog is not None
+        self.assertNotIn('name="next"', dialog.group(0))
+
+    def test_people_empty_heading_hides_add_button(self) -> None:
+        self.client.force_login(self.editor)
+        response = self.client.get("/people/")
+        content = response.content.decode()
+        self.assertEqual(content.count('data-dialog-open="dialog-person-add"'), 1)
+        self.assertContains(response, "No people yet.")
+        self.person("Ελένη")
+        response = self.client.get("/people/")
+        content = response.content.decode()
+        self.assertEqual(content.count('data-dialog-open="dialog-person-add"'), 1)
+        self.assertContains(response, "Ελένη")
+        response = self.client.get("/people/", {"q": "missing"})
+        content = response.content.decode()
+        self.assertEqual(content.count('data-dialog-open="dialog-person-add"'), 1)
+        self.assertContains(response, "No people match your search.")
+
+
 class EditingTests(BrowserTestCase):
+    def test_ancestry_failed_submit_returns_to_ancestry_after_correction(self) -> None:
+        person = self.person("Ελένη")
+        self.client.force_login(self.editor)
+        ancestry_url = f"/people/{person.pk}/ancestry/"
+        response = self.client.get(ancestry_url)
+        self.assertContains(response, f'name="next" value="{ancestry_url}"')
+        response = self.client.post(
+            f"/people/{person.pk}/edit/",
+            {
+                "given_name": "Submitted",
+                "surname": "x" * 201,
+                "sex": "",
+                "revision": person.revision,
+                "next": ancestry_url,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.open_dialog_for(response, f"/people/{person.pk}/edit/")
+        self.assertContains(response, f'name="next" value="{ancestry_url}"')
+        self.assertNotContains(response, 'name="next" value="/people/add/"')
+        response = self.client.post(
+            f"/people/{person.pk}/edit/",
+            {
+                "given_name": "Ελένη",
+                "surname": "Παππά",
+                "sex": "",
+                "revision": person.revision,
+                "next": ancestry_url,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], ancestry_url)
+        self.assertContains(self.client.get(ancestry_url), "Ελένη Παππά")
+
+    def test_tree_failed_submit_keeps_tree_next(self) -> None:
+        person = self.person("Ελένη")
+        self.client.force_login(self.editor)
+        tree_url = f"/?person={person.pk}"
+        response = self.client.post(
+            f"/people/{person.pk}/edit/",
+            {
+                "given_name": "Submitted",
+                "surname": "x" * 201,
+                "sex": "",
+                "revision": person.revision,
+                "next": tree_url,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.open_dialog_for(response, f"/people/{person.pk}/edit/")
+        self.assertContains(response, f'name="next" value="{tree_url}"')
+        response = self.client.post(
+            f"/people/{person.pk}/edit/",
+            {
+                "given_name": "Ελένη",
+                "surname": "Παππά",
+                "sex": "",
+                "revision": person.revision,
+                "next": tree_url,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], tree_url)
+
+    def test_profile_picker_labels_shared_and_skipped_for_viewers(self) -> None:
+        focus = self.person("Ελένη")
+        parent = self.person("Μαρία")
+        self.save(ParentChild(parent=parent, child=focus, kind="biological"))
+        self.client.force_login(self.editor)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(f"/people/{focus.pk}/")
+        self.assertEqual(response.status_code, 200)
+        editor_queries = len(queries.captured_queries)
+        editor_life_queries = [
+            query
+            for query in queries.captured_queries
+            if "main_lifeevent" in query["sql"]
+        ]
+        self.assertLessEqual(len(editor_life_queries), 3)
+        self.client.force_login(self.viewer)
+        with CaptureQueriesContext(connection) as viewer_queries:
+            response = self.client.get(f"/people/{focus.pk}/")
+        self.assertEqual(response.status_code, 200)
+        viewer_life_queries = [
+            query
+            for query in viewer_queries.captured_queries
+            if "main_lifeevent" in query["sql"]
+        ]
+        self.assertLess(len(viewer_life_queries), len(editor_life_queries))
+        for index in range(4):
+            self.person(f"Extra {index}")
+        self.client.force_login(self.editor)
+        with CaptureQueriesContext(connection) as more_queries:
+            self.client.get(f"/people/{focus.pk}/")
+        self.assertEqual(len(more_queries), editor_queries)
+
+    def test_partnership_dialog_groups_dates_in_two_rows(self) -> None:
+        person = self.person("Ελένη")
+        self.client.force_login(self.editor)
+        response = self.client.get(f"/people/{person.pk}/")
+        html = response.content.decode()
+        match = re.search(
+            r'<form id="dialog-partner-add-form-new".*?</form>', html, re.DOTALL
+        )
+        self.assertIsNotNone(match)
+        assert match is not None
+        form_html = match.group(0)
+        fieldsets = re.findall(
+            r'<fieldset class="form-date">.*?</fieldset>', form_html, re.DOTALL
+        )
+        self.assertEqual(len(fieldsets), 2)
+        self.assertIn("<legend>Start date</legend>", fieldsets[0])
+        self.assertIn("<legend>End date</legend>", fieldsets[1])
+        for fieldset, prefix in ((fieldsets[0], "start_"), (fieldsets[1], "end_")):
+            positions = [
+                fieldset.index(f'name="{prefix}{part}"')
+                for part in ("day", "month", "year")
+            ]
+            self.assertEqual(positions, sorted(positions))
+        self.assertIn(
+            '<span class="visually-hidden">Start date, </span>Day',
+            form_html,
+        )
+        self.assertIn(
+            '<span class="visually-hidden">End date, </span>Year',
+            form_html,
+        )
+
+    def test_dialog_openers_reference_existing_dialogs(self) -> None:
+        person = self.person("Ελένη")
+        parent = self.person("Μαρία")
+        child = self.person("Άννα")
+        partner = self.person("Νίκος")
+        self.save(
+            ParentChild(parent=parent, child=person, kind="biological"),
+            ParentChild(parent=person, child=child, kind="biological"),
+            Partnership(first_partner=person, second_partner=partner, kind="marriage"),
+            LifeEvent(person=person, kind="birth", year=1900),
+        )
+        self.client.force_login(self.editor)
+        for url in (
+            f"/people/{person.pk}/",
+            f"/people/{person.pk}/ancestry/",
+            f"/people/{person.pk}/panel/",
+        ):
+            with self.subTest(url=url):
+                content = self.client.get(url).content.decode()
+                opener_ids = set(re.findall(r'data-dialog-open="([^"]+)"', content))
+                dialog_ids = set(re.findall(r'<dialog[^>]*\bid="([^"]+)"', content))
+                self.assertTrue(opener_ids)
+                self.assertEqual(opener_ids - dialog_ids, set())
+
     def test_inline_person_edit_updates_sex_and_rejects_stale_copy(self) -> None:
         person = self.person("Ελένη")
         self.client.force_login(self.editor)
         response = self.client.get(f"/people/{person.pk}/")
         self.assertContains(response, "Edit person")
+        self.assertContains(response, 'data-dialog-open="dialog-person-edit"')
+        self.assertContains(response, "Save person")
         stale_revision = person.revision
         response = self.client.post(
             f"/people/{person.pk}/edit/",
@@ -409,7 +898,11 @@ class EditingTests(BrowserTestCase):
         self.assertEqual(Person.objects.count(), before_people)
         self.assertEqual(ChangeSet.objects.count(), before_changes)
         self.assertFalse(Person.objects.filter(given_name="Γιώργος").exists())
-        self.open_details_for(response, f"/people/{person.pk}/siblings/add/")
+        self.open_dialog_for(response, f"/people/{person.pk}/siblings/add/")
+        self.assertRegex(
+            response.content.decode(),
+            r'id="dialog-sibling-add-mode-new"[^>]*\bchecked\b',
+        )
 
     def test_sibling_creation_requires_at_least_one_shared_parent(self) -> None:
         person = self.person("Ελένη")
@@ -432,7 +925,11 @@ class EditingTests(BrowserTestCase):
         self.assertContains(response, "Select at least one shared parent.")
         self.assertEqual(Person.objects.count(), before_people)
         self.assertEqual(ChangeSet.objects.count(), before_changes)
-        self.open_details_for(response, f"/people/{person.pk}/siblings/add/")
+        self.open_dialog_for(response, f"/people/{person.pk}/siblings/add/")
+        self.assertRegex(
+            response.content.decode(),
+            r'id="dialog-sibling-add-mode-new"[^>]*\bchecked\b',
+        )
 
     def test_adding_sibling_without_parents_is_refused(self) -> None:
         person = self.person("Ελένη")
@@ -552,6 +1049,11 @@ class EditingTests(BrowserTestCase):
             LifeEvent.objects.filter(person=person, kind="birth").count(), 1
         )
 
+        response = self.client.get(f"/people/{person.pk}/")
+        self.assertContains(response, "Delete event")
+        self.assertContains(response, "Save event")
+        self.assertContains(response, "Add event")
+
         response = self.client.post(
             f"/people/{person.pk}/events/{event.pk}/delete/",
             {"revision": event.revision},
@@ -600,7 +1102,7 @@ class InvalidFormTests(BrowserTestCase):
         self.assertContains(response, "This date does not exist.")
         self.assertContains(response, "Saved description")
         self.assertContains(response, 'value="Unsaved change"')
-        self.open_details_for(response, f"/people/{person.pk}/events/{event.pk}/edit/")
+        self.open_dialog_for(response, f"/people/{person.pk}/events/{event.pk}/edit/")
         event.refresh_from_db()
         self.assertEqual(event.year, 1900)
         self.assertEqual(event.description, "Saved description")
@@ -622,14 +1124,14 @@ class InvalidFormTests(BrowserTestCase):
         self.assertContains(response, "This date does not exist.")
         self.assertContains(response, "1950")
         self.assertContains(response, 'value="2025"')
-        self.open_details_for(
+        self.open_dialog_for(
             response, f"/people/{person.pk}/partnerships/{partnership.pk}/edit/"
         )
         partnership.refresh_from_db()
         self.assertEqual(partnership.start_year, 1950)
         self.assertEqual(partnership.kind, Partnership.Kind.MARRIAGE)
 
-    def test_rejected_disclosure_keeps_values_errors_revision_and_unique_ids(
+    def test_rejected_dialog_keeps_values_errors_revision_and_unique_ids(
         self,
     ) -> None:
         person = self.person("Ελένη")
@@ -663,7 +1165,9 @@ class InvalidFormTests(BrowserTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'value="Submitted"')
         self.assertContains(response, f'value="{person.revision}"')
-        self.open_details_for(response, f"/people/{person.pk}/edit/")
+        self.assertContains(response, 'aria-describedby="id_person_surname_error"')
+        self.assertContains(response, 'id="id_person_surname_error"')
+        self.open_dialog_for(response, f"/people/{person.pk}/edit/")
         self.assertTrue(response.context["person_form"].errors)
         self.assertEqual(response.context["person"].given_name, "Ελένη")
 
@@ -682,8 +1186,13 @@ class InvalidFormTests(BrowserTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "This date does not exist.")
         self.assertContains(response, 'value="Draft event"')
+        self.assertContains(response, 'id="id_event_add_date_text_helptext"')
+        self.assertContains(response, "For an approximate or qualified date")
+        self.assertContains(
+            response, 'aria-describedby="id_event_add_date_text_helptext"'
+        )
         self.assertTrue(response.context["event_add_form"].errors)
-        self.open_details_for(response, f"/people/{person.pk}/events/add/")
+        self.open_dialog_for(response, f"/people/{person.pk}/events/add/")
         ids = re.findall(r'\bid="([^"]+)"', response.content.decode())
         self.assertEqual(len(ids), len(set(ids)))
 
@@ -1038,7 +1547,7 @@ class RelationshipEditingTests(BrowserTestCase):
         self.assertFalse(
             ParentChild.objects.filter(parent=father, child=existing).exists()
         )
-        self.open_details_for(response, f"/people/{person.pk}/siblings/link/")
+        self.open_dialog_for(response, f"/people/{person.pk}/siblings/link/")
 
     def test_linking_existing_sibling_rechecks_existing_target_links(
         self,
@@ -1089,7 +1598,11 @@ class RelationshipEditingTests(BrowserTestCase):
         self.assertEqual(ChangeSet.objects.count(), before_changes)
         self.assertEqual(ParentChild.objects.filter(child=existing).count(), 1)
         self.assertTrue(ParentChild.objects.filter(pk=existing_link.pk).exists())
-        self.open_details_for(response, f"/people/{person.pk}/siblings/link/")
+        self.open_dialog_for(response, f"/people/{person.pk}/siblings/link/")
+        self.assertRegex(
+            response.content.decode(),
+            r'id="dialog-sibling-add-mode-existing"[^>]*\bchecked\b',
+        )
 
     def test_linking_existing_invalid_relationships_changes_nothing(self) -> None:
         person = self.person("Ελένη")
@@ -1163,6 +1676,11 @@ class RelationshipEditingTests(BrowserTestCase):
         self.assertContains(
             profile, f"/people/{person.pk}/partnerships/{partnership.pk}/edit/"
         )
+        self.assertContains(profile, "Remove link")
+        self.assertContains(profile, "Remove partnership")
+        self.assertContains(profile, "Save link")
+        self.assertContains(profile, "Save partnership")
+        self.assertNotContains(profile, "Delete person")
 
         response = self.client.post(
             f"/people/{person.pk}/links/{link.pk}/edit/",
@@ -1351,6 +1869,8 @@ class PermissionsTests(BrowserTestCase):
         ):
             with self.subTest(form_text=form_text):
                 self.assertNotContains(profile, form_text)
+        self.assertNotContains(profile, "<dialog")
+        self.assertNotContains(profile, "data-dialog-open")
 
         posts: tuple[tuple[str, dict[str, str]], ...] = (
             ("/people/add/", {"given_name": "X"}),
@@ -1454,6 +1974,10 @@ class LanguageTests(BrowserTestCase):
         self.assertContains(response, "Γονείς")
         self.assertContains(response, "Ελένη Παππά")
         self.assertContains(response, "Γεγονότα ζωής")
+        self.assertContains(response, "Νέος συγγενής")
+        self.assertContains(response, "Νέο γεγονός")
+        self.assertContains(response, "Ημερομηνία")
+        self.assertContains(response, "Για κατά προσέγγιση ή μη ακριβή ημερομηνία")
 
         response = self.client.post("/logout/")
         self.assertEqual(response.status_code, 302)

@@ -19,7 +19,7 @@
 
 <form class="import-form" method="post" enctype="multipart/form-data" action="{% url "main:gedcom_import" %}">
     {% csrf_token %}
-    {{ form.as_p }}
+    {% include "main/_form.html" with form=form %}
     <button type="submit" class="button">{% trans "Preview import" %}</button>
 </form>
 {% endblock %}

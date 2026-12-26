@@ -11,19 +11,7 @@
 </div>
 <p class="empty">{% trans "No people yet." %}</p>
 {% else %}
-<nav class="breadcrumb" aria-label="{% trans "Breadcrumb" %}">
-    <a href="{% url "main:people" %}">&larr; {% trans "People" %}</a>
-</nav>
-
-<div class="view-head">
-    <h1>{{ person }}</h1>
-    <nav class="view-links" aria-label="{% trans "Profile views" %}">
-        <a href="{% url "main:person_detail" person.pk %}">{% trans "Profile" %}</a>
-        <a href="{% url "main:index" %}?person={{ person.pk }}">{% trans "Tree" %}</a>
-        <a href="{% url "main:timeline" %}?person={{ person.pk }}">{% trans "Timeline" %}</a>
-        <a href="{% url "main:relationships" %}?from={{ person.pk }}">{% trans "Relationships" %}</a>
-    </nav>
-</div>
+{% include "main/_person_header.html" with current_view="ancestry" %}
 
 <section class="fan-section" aria-labelledby="ancestors-heading">
     <div class="fan-head">
@@ -96,11 +84,15 @@
     <p class="empty">{% trans "No descendants." %}</p>
     {% endif %}
 </section>
+{% if can_edit %}
+{% include "main/_person_dialogs.html" %}
+{% endif %}
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
 {% if person %}
+<script src="{% static "js/person-select.js" %}" defer></script>
 <script src="{% static "js/fan.js" %}" defer></script>
 {% endif %}
 {% endblock %}

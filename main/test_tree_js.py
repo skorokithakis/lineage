@@ -25,3 +25,12 @@ class JavaScriptTests(SimpleTestCase):
 
     def test_person_select(self) -> None:
         self.run_node_test("person-select.test.js")
+
+    def test_menu_closing_and_focus_behaviour(self) -> None:
+        self.run_node_test("menu.test.js")
+
+    def test_person_search_fetching_and_selection(self) -> None:
+        self.run_node_test("person-search.test.js")
+
+    def test_dialog_opening_focus_and_autoshow(self) -> None:
+        self.run_node_test("dialogs.test.js")

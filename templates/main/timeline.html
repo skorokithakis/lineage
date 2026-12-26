@@ -31,7 +31,7 @@
         <ol class="timeline-events">
             {% for row in group.events %}
             <li class="timeline-event">
-                {% if row.date %}<div class="timeline-date">{{ row.date }}</div>{% endif %}
+                <div class="timeline-date">{% if row.show_date %}{{ row.date }}{% endif %}</div>
                 <div class="timeline-body">
                     <div class="timeline-head">
                         <span class="event-kind">{{ row.kind }}</span>
@@ -51,8 +51,8 @@
         <h2>{% trans "Undated events" %}</h2>
         <ol class="timeline-events">
             {% for row in undated_events %}
-            <li class="timeline-event{% if not row.date %} timeline-event-no-date{% endif %}">
-                {% if row.date %}<div class="timeline-date">{{ row.date }}</div>{% endif %}
+            <li class="timeline-event{% if not row.show_date %} timeline-event-no-date{% endif %}">
+                {% if row.show_date %}<div class="timeline-date">{{ row.date }}</div>{% endif %}
                 <div class="timeline-body">
                     <div class="timeline-head">
                         <span class="event-kind">{{ row.kind }}</span>
