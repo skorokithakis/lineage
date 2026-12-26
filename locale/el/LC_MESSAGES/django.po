@@ -732,3 +732,150 @@ msgstr "Δεν μοιράζεται"
 
 msgid "Select at least one shared parent."
 msgstr "Επιλέξτε τουλάχιστον έναν κοινό γονέα."
+
+msgid "GEDCOM file"
+msgstr "Αρχείο GEDCOM"
+
+msgid "The file is too large. The maximum size is %(size)s MB."
+msgstr "Το αρχείο είναι πολύ μεγάλο. Το μέγιστο μέγεθος είναι %(size)s MB."
+
+msgid "Upload a GEDCOM file with a .ged extension."
+msgstr "Ανεβάστε ένα αρχείο GEDCOM με επέκταση .ged."
+
+msgid "This preview has expired or is not available. Upload the file again."
+msgstr "Αυτή η προεπισκόπηση έληξε ή δεν είναι διαθέσιμη. Ανεβάστε ξανά το αρχείο."
+
+msgid "Imported GEDCOM file."
+msgstr "Το αρχείο GEDCOM εισήχθη."
+
+msgid "To drop the data listed, confirm that you accept it."
+msgstr "Για να απορριφθούν τα δεδομένα που αναφέρονται, επιβεβαιώστε ότι τα αποδέχεστε."
+
+msgid "Choose a GEDCOM file to preview it. Nothing is imported until you confirm."
+msgstr "Επιλέξτε ένα αρχείο GEDCOM για προεπισκόπηση. Δεν εισάγεται τίποτα μέχρι να επιβεβαιώσετε."
+
+msgid "Import GEDCOM"
+msgstr "Εισαγωγή GEDCOM"
+
+msgid "Preview import"
+msgstr "Προεπισκόπηση εισαγωγής"
+
+msgid "Contents"
+msgstr "Περιεχόμενα"
+
+msgid "Errors"
+msgstr "Σφάλματα"
+
+msgid "Warnings"
+msgstr "Προειδοποιήσεις"
+
+msgid "Data that will be dropped"
+msgstr "Δεδομένα που θα απορριφθούν"
+
+msgid "I accept that the listed data will be dropped."
+msgstr "Αποδέχομαι ότι τα δεδομένα που αναφέρονται θα απορριφθούν."
+
+msgid "Confirm import"
+msgstr "Επιβεβαίωση εισαγωγής"
+
+msgid "Choose another file"
+msgstr "Επιλέξτε άλλο αρχείο"
+
+msgid "The file has no people to import."
+msgstr "Το αρχείο δεν έχει άτομα για εισαγωγή."
+
+msgid "Request is too large."
+msgstr "Το αίτημα είναι πολύ μεγάλο."
+
+msgid "The file is not UTF-8."
+msgstr "Το αρχείο δεν είναι UTF-8."
+
+msgid "Line %(line)s is not a GEDCOM line."
+msgstr "Η γραμμή %(line)s δεν είναι γραμμή GEDCOM."
+
+msgid "Line %(line)s skips a level."
+msgstr "Η γραμμή %(line)s παραλείπει επίπεδο."
+
+msgid "Line %(line)s continues nothing."
+msgstr "Η γραμμή %(line)s δεν συνεχίζει τίποτα."
+
+msgid "The file is incomplete: it needs HEAD first and TRLR last."
+msgstr "Το αρχείο είναι ελλιπές: χρειάζεται HEAD πρώτο και TRLR τελευταίο."
+
+msgid "Only GEDCOM 5.5 and 5.5.1 are supported."
+msgstr "Υποστηρίζεται μόνο GEDCOM 5.5 και 5.5.1."
+
+msgid "Only UTF-8 files are supported."
+msgstr "Υποστηρίζονται μόνο αρχεία UTF-8."
+
+msgid "The tree already has people; import needs none."
+msgstr "Το δέντρο έχει ήδη άτομα· η εισαγωγή απαιτεί κενό δέντρο."
+
+msgid "Line %(line)s: %(xref)s is defined twice."
+msgstr "Η γραμμή %(line)s: το %(xref)s ορίζεται δύο φορές."
+
+msgid "Line %(line)s: record without ID."
+msgstr "Η γραμμή %(line)s: εγγραφή χωρίς αναγνωριστικό."
+
+msgid "%(xref)s: the sex is invalid or repeated."
+msgstr "%(xref)s: το φύλο δεν είναι έγκυρο ή εμφανίζεται επαναλημμένα."
+
+msgid "%(xref)s: the name is malformed."
+msgstr "%(xref)s: το όνομα έχει λάθος μορφή."
+
+msgid "%(xref)s: the name suffix is not kept."
+msgstr "%(xref)s: η κατάληξη του ονόματος δεν διατηρείται."
+
+msgid "%(xref)s, line %(line)s: the date is not exact, so it is kept as written and the date fields are left empty."
+msgstr "%(xref)s, γραμμή %(line)s: η ημερομηνία δεν είναι ακριβής, οπότε διατηρείται όπως γράφτηκε και τα πεδία ημερομηνίας μένουν κενά."
+
+msgid "%(xref)s: more than one %(role)s."
+msgstr "%(xref)s: περισσότερα από ένα %(role)s."
+
+msgid "%(xref)s: a child is listed twice."
+msgstr "%(xref)s: ένα παιδί αναφέρεται δύο φορές."
+
+msgid "%(xref)s: %(pointer)s does not exist."
+msgstr "%(xref)s: το %(pointer)s δεν υπάρχει."
+
+msgid "%(xref)s: one person is both parents."
+msgstr "%(xref)s: ένα άτομο είναι και οι δύο γονείς."
+
+msgid "%(xref)s: %(family)s does not list them as a child."
+msgstr "%(xref)s: το %(family)s δεν το αναφέρει ως παιδί."
+
+msgid "%(xref)s: %(family)s does not list them as a parent."
+msgstr "%(xref)s: το %(family)s δεν το αναφέρει ως γονέα."
+
+msgid "%(family)s lists %(person)s, who does not refer back to it."
+msgstr "Το %(family)s αναφέρει το %(person)s, το οποίο δεν παραπέμπει πίσω σε αυτό."
+
+msgid "%(xref)s: adopted into a family that does not list them."
+msgstr "%(xref)s: υιοθετήθηκε σε οικογένεια που δεν το αναφέρει."
+
+msgid "%(xref)s: unknown adopting parent."
+msgstr "%(xref)s: άγνωστος γονέας υιοθεσίας."
+
+msgid "%(xref)s: %(child)s is adopted by a parent that the family does not have."
+msgstr "%(xref)s: το %(child)s υιοθετείται από γονέα που δεν έχει η οικογένεια."
+
+msgid "%(xref)s: contradicting relationships for %(child)s."
+msgstr "%(xref)s: αντιφατικές σχέσεις για το %(child)s."
+
+msgid "%(xref)s: the %(kind)s link from %(parent)s to %(child)s is not supported."
+msgstr "%(xref)s: η σύνδεση %(kind)s από %(parent)s προς %(child)s δεν υποστηρίζεται."
+
+msgid "%(xref)s: %(parent)s is both biological and adoptive parent of %(child)s."
+msgstr "%(xref)s: το %(parent)s είναι και βιολογικός και θετός γονέας του %(child)s."
+
+msgid "%(xref)s: it does not say whether the two were married or partners, so no partnership is recorded."
+msgstr "%(xref)s: δεν αναφέρει αν οι δύο ήταν παντρεμένοι ή σύντροφοι, οπότε δεν καταγράφεται σχέση συντρόφων."
+
+msgid "%(xref)s: that the union ended cannot be kept without a date."
+msgstr "%(xref)s: δεν μπορεί να διατηρηθεί ότι η ένωση έληξε χωρίς ημερομηνία."
+
+msgid "%(xref)s, line %(line)s: a union date that is not exact cannot be stored, so it is dropped."
+msgstr "%(xref)s, γραμμή %(line)s: μια ημερομηνία ένωσης που δεν είναι ακριβής δεν μπορεί να αποθηκευτεί, οπότε απορρίπτεται."
+
+msgid "%(path)s is not supported: %(count)s time(s), first at line %(line)s."
+msgstr "Το %(path)s δεν υποστηρίζεται: %(count)s φορές, πρώτη στη γραμμή %(line)s."

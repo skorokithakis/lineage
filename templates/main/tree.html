@@ -29,7 +29,7 @@
         </div>
         <p class="tree-hint">{% trans "Drag to pan. Scroll or pinch to zoom." %}</p>
         {% else %}
-        <p class="tree-empty">{% trans "No people yet." %}</p>
+        <p class="tree-empty">{% trans "No people yet." %}{% if can_administer %} <a href="{% url "main:gedcom_import" %}">{% trans "Import GEDCOM" %}</a>{% endif %}</p>
         {% endif %}
     </div>
     <aside class="tree-panel" id="tree-panel" aria-label="{% trans "Person" %}">

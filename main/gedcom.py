@@ -4,6 +4,8 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from django.utils.translation import gettext as _
+
 from .models import LifeEvent, ParentChild, Person
 
 MONTHS = (
@@ -88,7 +90,7 @@ def parse(data: bytes) -> list[Node]:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise GedcomError("The file is not UTF-8.") from error
+        raise GedcomError(_("The file is not UTF-8.")) from error
     records: list[Node] = []
     stack: list[Node] = []
     # Not `splitlines`, which also splits on characters that may be inside a name.
@@ -97,23 +99,29 @@ def parse(data: bytes) -> list[Node]:
             continue
         match = _LINE.fullmatch(line)
         if match is None:
-            raise GedcomError(f"Line {number} is not a GEDCOM line.")
+            raise GedcomError(
+                _("Line %(line)s is not a GEDCOM line.") % {"line": number}
+            )
         level, xref, tag, value = match.groups()
         depth = int(level)
         value = value or ""
         if depth > len(stack):
-            raise GedcomError(f"Line {number} skips a level.")
+            raise GedcomError(_("Line %(line)s skips a level.") % {"line": number})
         del stack[depth:]
         if tag in ("CONC", "CONT"):
             if not stack:
-                raise GedcomError(f"Line {number} continues nothing.")
+                raise GedcomError(
+                    _("Line %(line)s continues nothing.") % {"line": number}
+                )
             stack[-1].value += value if tag == "CONC" else f"\n{value}"
             continue
         node = Node(tag, value, number, xref)
         (stack[-1].children if stack else records).append(node)
         stack.append(node)
     if not records or records[0].tag != "HEAD" or records[-1].tag != "TRLR":
-        raise GedcomError("The file is incomplete: it needs HEAD first and TRLR last.")
+        raise GedcomError(
+            _("The file is incomplete: it needs HEAD first and TRLR last.")
+        )
     for record in records:
         _unescape(record)
     return records

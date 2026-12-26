@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block title %}{% trans "Preview import" %}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="{% trans "Breadcrumb" %}">
+    <a href="{% url "main:gedcom_import" %}">&larr; {% trans "Import GEDCOM" %}</a>
+</nav>
+
+<div class="page-head">
+    <h1>{% trans "Preview import" %}</h1>
+    {% if file_name %}
+    <p class="muted">{{ file_name }}</p>
+    {% endif %}
+</div>
+
+{% if confirmation_error %}
+<ul class="messages" role="alert">
+    <li class="message message-error">{{ confirmation_error }}</li>
+</ul>
+{% endif %}
+
+{% if counts %}
+<section class="import-section">
+    <h2>{% trans "Contents" %}</h2>
+    <ul class="import-counts">
+        {% for row in counts %}
+        <li>{{ row.count }} {{ row.label }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+{% if report.errors %}
+<section class="import-section">
+    <h2>{% trans "Errors" %}</h2>
+    <ul class="errorlist import-errors">
+        {% for message in report.errors %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+{% if report.notices %}
+<section class="import-section">
+    <h2>{% trans "Warnings" %}</h2>
+    <ul class="import-warnings">
+        {% for message in report.notices %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+{% if report.losses %}
+<section class="import-section">
+    <h2>{% trans "Data that will be dropped" %}</h2>
+    <ul class="import-losses">
+        {% for message in report.losses %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+{% if token %}
+<form class="import-form" method="post" action="{% url "main:gedcom_import_confirm" %}">
+    {% csrf_token %}
+    <input type="hidden" name="token" value="{{ token }}">
+    {% if report.losses %}
+    <p>
+        <label class="checkbox-label"><input type="checkbox" name="accept_losses" value="1" required> {% trans "I accept that the listed data will be dropped." %}</label>
+    </p>
+    {% endif %}
+    <button type="submit" class="button">{% trans "Confirm import" %}</button>
+</form>
+{% else %}
+<p><a href="{% url "main:gedcom_import" %}">{% trans "Choose another file" %}</a></p>
+{% endif %}
+{% endblock %}

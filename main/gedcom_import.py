@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError
+from django.utils.translation import gettext as _
 
 from .editing import edit
 from .gedcom import (
@@ -98,7 +99,9 @@ def import_gedcom(
     try:
         with edit(user) as editor:
             if Person.objects.exists():
-                report.errors.append("The tree already has people; import needs none.")
+                report.errors.append(
+                    _("The tree already has people; import needs none.")
+                )
                 raise _Rollback
 
             def save(place: str, record: TreeRecord) -> None:
@@ -126,9 +129,9 @@ def import_gedcom(
 def _check_header(header: Node) -> None:
     gedcom = header.take("GEDC")
     if gedcom is None or not gedcom.take_value("VERS").startswith("5.5"):
-        raise GedcomError("Only GEDCOM 5.5 and 5.5.1 are supported.")
+        raise GedcomError(_("Only GEDCOM 5.5 and 5.5.1 are supported."))
     if header.take_value("CHAR").upper() not in ("UTF-8", "UTF8", "ASCII"):
-        raise GedcomError("Only UTF-8 files are supported.")
+        raise GedcomError(_("Only UTF-8 files are supported."))
 
 
 class _Reader:
@@ -173,7 +176,8 @@ class _Reader:
             if node.xref is not None:
                 if node.xref in seen:
                     self.report.errors.append(
-                        f"Line {node.line}: {node.xref} is defined twice."
+                        _("Line %(line)s: %(xref)s is defined twice.")
+                        % {"line": node.line, "xref": node.xref}
                     )
                     continue
                 seen.add(node.xref)
@@ -182,7 +186,9 @@ class _Reader:
             elif node.tag in ("INDI", "FAM"):
                 node.used = True
                 if node.xref is None:
-                    self.report.errors.append(f"Line {node.line}: record without ID.")
+                    self.report.errors.append(
+                        _("Line %(line)s: record without ID.") % {"line": node.line}
+                    )
                 elif node.tag == "INDI":
                     self.individuals[node.xref] = node
                 else:
@@ -195,7 +201,9 @@ class _Reader:
             person.given_name, person.surname = self._name(xref, name)
         sexes = [sex.value.strip() for sex in node.take_all("SEX")]
         if len(sexes) > 1 or any(sex not in (*SEXES, "U", "") for sex in sexes):
-            self.report.errors.append(f"{xref}: the sex is invalid or repeated.")
+            self.report.errors.append(
+                _("%(xref)s: the sex is invalid or repeated.") % {"xref": xref}
+            )
         elif sexes:
             person.sex = SEXES.get(sexes[0], "")
         self.plan.people[xref] = person
@@ -207,7 +215,9 @@ class _Reader:
     def _name(self, xref: str, node: Node) -> tuple[str, str]:
         match = re.fullmatch(r"([^/]*)(?:/([^/]*)/?(.*))?", node.value)
         if match is None:
-            self.report.errors.append(f"{xref}: the name is malformed.")
+            self.report.errors.append(
+                _("%(xref)s: the name is malformed.") % {"xref": xref}
+            )
             return "", ""
         given, surname, suffix = ((part or "").strip() for part in match.groups())
         if not node.value.strip():
@@ -223,7 +233,9 @@ class _Reader:
             ):
                 piece.used = True
         if suffix:
-            self.report.losses.append(f"{xref}: the name suffix is not kept.")
+            self.report.losses.append(
+                _("%(xref)s: the name suffix is not kept.") % {"xref": xref}
+            )
         return given, surname
 
     def _event(self, xref: str, person: Person, node: Node) -> None:
@@ -239,8 +251,11 @@ class _Reader:
         date, exact = _parse_date(raw_date)
         if not exact:
             self.report.notices.append(
-                f"{xref}, line {node.line}: the date is not exact, so it is kept as "
-                "written and the date fields are left empty."
+                _(
+                    "%(xref)s, line %(line)s: the date is not exact, so it is kept "
+                    "as written and the date fields are left empty."
+                )
+                % {"xref": xref, "line": node.line}
             )
         label = OTHER_EVENTS.get(node.tag, "")
         description = "; ".join(part for part in (label, *details) if part)
@@ -260,12 +275,17 @@ class _Reader:
         for role in ("HUSB", "WIFE"):
             pointers = [node.value for node in family.node.take_all(role)]
             if len(pointers) > 1:
-                self.report.errors.append(f"{xref}: more than one {role}.")
+                self.report.errors.append(
+                    _("%(xref)s: more than one %(role)s.")
+                    % {"xref": xref, "role": role}
+                )
             elif pointers:
                 family.parents[role] = pointers[0]
         for node in family.node.take_all("CHIL"):
             if node.value in family.children:
-                self.report.errors.append(f"{xref}: a child is listed twice.")
+                self.report.errors.append(
+                    _("%(xref)s: a child is listed twice.") % {"xref": xref}
+                )
                 continue
             family.children.append(node.value)
             for tag, role in (("_FREL", "HUSB"), ("_MREL", "WIFE")):
@@ -275,9 +295,14 @@ class _Reader:
                 self._adopt(xref, family, node.value, adoption.value)
         for pointer in (*family.parents.values(), *family.children):
             if pointer not in self.individuals:
-                self.report.errors.append(f"{xref}: {pointer} does not exist.")
+                self.report.errors.append(
+                    _("%(xref)s: %(pointer)s does not exist.")
+                    % {"xref": xref, "pointer": pointer}
+                )
         if len(set(family.parents.values())) < len(family.parents):
-            self.report.errors.append(f"{xref}: one person is both parents.")
+            self.report.errors.append(
+                _("%(xref)s: one person is both parents.") % {"xref": xref}
+            )
 
     def _family_links(self, xref: str, node: Node) -> None:
         """Check that a person's families agree with the families' members."""
@@ -286,7 +311,8 @@ class _Reader:
             family = self.families.get(link.value)
             if family is None or xref not in family.children:
                 self.report.errors.append(
-                    f"{xref}: {link.value} does not list them as a child."
+                    _("%(xref)s: %(family)s does not list them as a child.")
+                    % {"xref": xref, "family": link.value}
                 )
                 continue
             as_child.add(link.value)
@@ -298,7 +324,8 @@ class _Reader:
             family = self.families.get(link.value)
             if family is None or xref not in family.parents.values():
                 self.report.errors.append(
-                    f"{xref}: {link.value} does not list them as a parent."
+                    _("%(xref)s: %(family)s does not list them as a parent.")
+                    % {"xref": xref, "family": link.value}
                 )
                 continue
             as_parent.add(link.value)
@@ -307,14 +334,16 @@ class _Reader:
                 xref in family.parents.values() and family_xref not in as_parent
             ):
                 self.report.errors.append(
-                    f"{family_xref} lists {xref}, who does not refer back to it."
+                    _("%(family)s lists %(person)s, who does not refer back to it.")
+                    % {"family": family_xref, "person": xref}
                 )
         for adoption in node.take_all("ADOP"):
             for link in adoption.take_all("FAMC"):
                 family = self.families.get(link.value)
                 if family is None or xref not in family.children:
                     self.report.errors.append(
-                        f"{xref}: adopted into a family that does not list them."
+                        _("%(xref)s: adopted into a family that does not list them.")
+                        % {"xref": xref}
                     )
                     continue
                 self._adopt(link.value, family, xref, link.take_value("ADOP"))
@@ -325,7 +354,9 @@ class _Reader:
         elif by in ("", "Y"):
             self._claim(xref, family, child, None, "adopted")
         else:
-            self.report.errors.append(f"{xref}: unknown adopting parent.")
+            self.report.errors.append(
+                _("%(xref)s: unknown adopting parent.") % {"xref": xref}
+            )
 
     def _claim(
         self,
@@ -344,7 +375,11 @@ class _Reader:
             not present or (role is not None and present != named)
         ):
             self.report.errors.append(
-                f"{xref}: {child} is adopted by a parent that the family does not have."
+                _(
+                    "%(xref)s: %(child)s is adopted by a parent that the family "
+                    "does not have."
+                )
+                % {"xref": xref, "child": child}
             )
         for name in present:
             family.claims.setdefault((child, name), set()).add(relation)
@@ -361,14 +396,23 @@ class _Reader:
                 kinds = {PEDIGREES.get(claim, claim) for claim in claims}
                 if len(kinds) > 1:
                     self.report.errors.append(
-                        f"{xref}: contradicting relationships for {child}."
+                        _("%(xref)s: contradicting relationships for %(child)s.")
+                        % {"xref": xref, "child": child}
                     )
                     continue
                 kind = kinds.pop()
                 if kind not in ParentChild.Kind.values:
                     self.report.losses.append(
-                        f"{xref}: the {kind} link from {parent} to {child} is not "
-                        "supported."
+                        _(
+                            "%(xref)s: the %(kind)s link from %(parent)s to "
+                            "%(child)s is not supported."
+                        )
+                        % {
+                            "xref": xref,
+                            "kind": kind,
+                            "parent": parent,
+                            "child": child,
+                        }
                     )
                     continue
                 if parent not in self.plan.people or child not in self.plan.people:
@@ -376,8 +420,11 @@ class _Reader:
                 previous = links.setdefault((parent, child), (str(kind), xref))
                 if previous[0] != kind:
                     self.report.errors.append(
-                        f"{xref}: {parent} is both biological and adoptive parent of "
-                        f"{child}."
+                        _(
+                            "%(xref)s: %(parent)s is both biological and adoptive "
+                            "parent of %(child)s."
+                        )
+                        % {"xref": xref, "parent": parent, "child": child}
                     )
 
     def _partnership(self, xref: str, family: Family) -> None:
@@ -394,10 +441,10 @@ class _Reader:
             start = _take_event(family.node, PARTNERSHIP_EVENT)
             kind, end = Partnership.Kind.PARTNERSHIP, separation
             if start is None and end is None:
-                message = (
-                    f"{xref}: it does not say whether the two were married or "
+                message = _(
+                    "%(xref)s: it does not say whether the two were married or "
                     "partners, so no partnership is recorded."
-                )
+                ) % {"xref": xref}
                 # Without children, nothing else would connect the two.
                 if family.children:
                     self.report.notices.append(message)
@@ -408,7 +455,8 @@ class _Reader:
         end_date = self._union_date(xref, end)
         if end is not None and end_date == NO_DATE:
             self.report.losses.append(
-                f"{xref}: that the union ended cannot be kept without a date."
+                _("%(xref)s: that the union ended cannot be kept without a date.")
+                % {"xref": xref}
             )
         first, second = (
             self.plan.people.get(family.parents[role]) for role in ("HUSB", "WIFE")
@@ -434,8 +482,11 @@ class _Reader:
         date, exact = _parse_date(node.take_value("DATE"))
         if not exact:
             self.report.losses.append(
-                f"{xref}, line {node.line}: a union date that is not exact cannot "
-                "be stored, so it is dropped."
+                _(
+                    "%(xref)s, line %(line)s: a union date that is not exact cannot "
+                    "be stored, so it is dropped."
+                )
+                % {"xref": xref, "line": node.line}
             )
         return date
 
@@ -457,8 +508,11 @@ class _Reader:
             walk(record, "")
         for path, lines in found.items():
             self.report.losses.append(
-                f"{path} is not supported: {len(lines)} time(s), first at line "
-                f"{lines[0]}."
+                _(
+                    "%(path)s is not supported: %(count)s time(s), first at line "
+                    "%(line)s."
+                )
+                % {"path": path, "count": len(lines), "line": lines[0]}
             )
 
 

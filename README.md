@@ -75,6 +75,8 @@ An export holds people, sex, events, partnerships and parent links. It holds no 
 
 Do not commit family data. Git and Docker builds ignore GEDCOM and Gramps files in any letter case, SQLite databases with their journal files, database dumps (also compressed), `imports/` and `backups/`. Git also ignores `.tickets/` and `.gnosis/`. Other names, such as a plain `.zip` archive, are not caught. Keep backups encrypted and outside the repository.
 
+GEDCOM upload previews include the uploaded file and stay in the Redis cache until confirmed, deleted, or expired after 15 minutes. Run Redis without persistence on every deployment: disable RDB snapshots and AOF, and keep Redis out of backups. `docker-compose.harbormaster.yml` already starts Redis with `--save "" --appendonly no`. For other deployments, including Dokku's linked Redis service, disable snapshots and AOF on that instance.
+
 ## Backup and restore
 
 A database dump holds everything: the family, accounts, password hashes and history. Store it encrypted and outside the repository. Restore into the same or a newer version of the application, and try a restore before you need one.
@@ -179,7 +181,7 @@ Local development needs no configuration. Production mode is enabled by `PRODUCT
 
 - `SECRET_KEY`
 - `ALLOWED_HOSTS`: comma-separated host names. `localhost` is always added.
-- `REDIS_URL`: supplied by the Dokku Redis link, or set by `docker-compose.harbormaster.yml`.
+- `REDIS_URL`: supplied by the Dokku Redis link, or set by `docker-compose.harbormaster.yml`. The Redis instance must disable RDB snapshots and AOF so that uploaded GEDCOM previews are not persisted.
 - `DATABASE_URL`: supplied by the Dokku PostgreSQL link. When it is unset, as under Harbormaster, the app instead connects to the `db` service with `POSTGRES_PASSWORD`, which must then be set.
 
 Error reporting to Sentry is switched off, because its events could carry family data.

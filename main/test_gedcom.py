@@ -2,11 +2,18 @@ import tempfile
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
-from django.test import TestCase
+from django.http import HttpResponse
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from django.utils import translation
 
+from . import views
 from .editing import edit, undo
 from .gedcom_export import export_gedcom
 from .gedcom_import import import_gedcom
@@ -322,3 +329,287 @@ class GedcomTests(TestCase):
             )
             self.assertIn("3 people", output.getvalue())
             self.assertFalse(Person.objects.exists())
+
+
+@override_settings(
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "gedcom-import-view-tests",
+        }
+    }
+)
+class GedcomImportViewTests(TestCase):
+    def setUp(self) -> None:
+        self.administrator = User.objects.create_user(
+            "administrator", role=User.Role.ADMIN
+        )
+        self.editor = User.objects.create_user("editor", role=User.Role.EDITOR)
+        self.viewer = User.objects.create_user("viewer")
+        self.upload_url = reverse("main:gedcom_import")
+        self.confirm_url = reverse("main:gedcom_import_confirm")
+
+    def preview(
+        self,
+        *,
+        body: str = GRAMPS,
+        name: str = "family.ged",
+        content: bytes | None = None,
+    ) -> HttpResponse:
+        if content is None:
+            content = document(body)
+        return self.client.post(
+            self.upload_url,
+            {"file": SimpleUploadedFile(name, content, content_type="text/plain")},
+        )
+
+    def test_import_links_are_for_administrators(self) -> None:
+        self.client.force_login(self.administrator)
+        for url in ("/", "/people/"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, "Import GEDCOM")
+                self.assertContains(response, self.upload_url)
+
+        for account in (self.editor, self.viewer):
+            self.client.force_login(account)
+            for url in ("/", "/people/"):
+                with self.subTest(account=account, url=url):
+                    response = self.client.get(url)
+                    self.assertNotContains(response, "Import GEDCOM")
+            with self.subTest(account=account, step="preview"):
+                self.assertEqual(self.client.get(self.upload_url).status_code, 403)
+            with self.subTest(account=account, step="confirm"):
+                response = self.client.post(self.confirm_url, {"token": "x"})
+                self.assertEqual(response.status_code, 403)
+
+        self.client.logout()
+        self.assertEqual(self.client.get(self.upload_url).status_code, 302)
+
+    def test_import_link_is_hidden_on_a_populated_tree(self) -> None:
+        with edit(self.administrator) as editor:
+            editor.save(Person(given_name="Fictional"))
+        self.client.force_login(self.administrator)
+        response = self.client.get("/")
+        self.assertNotContains(response, "Import GEDCOM")
+        self.assertContains(self.client.get("/people/"), "Import GEDCOM")
+
+    def test_preview_does_not_change_tree_and_confirmation_imports_once(self) -> None:
+        self.client.force_login(self.administrator)
+        response = self.preview()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Preview import")
+        self.assertContains(response, "3 people")
+        self.assertContains(response, "3 life events")
+        self.assertFalse(Person.objects.exists())
+        self.assertFalse(ChangeSet.objects.exists())
+
+        token = response.context["token"]
+        response = self.client.post(self.confirm_url, {"token": token})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/")
+        self.assertEqual(Person.objects.count(), 3)
+        self.assertEqual(ChangeSet.objects.count(), 1)
+        self.assertContains(self.client.get("/"), "Νίκος Δοκιμής")
+
+        response = self.client.post(self.confirm_url, {"token": token})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Person.objects.count(), 3)
+        self.assertEqual(ChangeSet.objects.count(), 1)
+
+    def test_empty_gedcom_has_no_token_and_cannot_import(self) -> None:
+        self.client.force_login(self.administrator)
+        response = self.preview(body="")
+        self.assertContains(response, "The file has no people to import.")
+        self.assertFalse(response.context["token"])
+        self.assertNotContains(response, "Confirm import")
+        self.assertFalse(Person.objects.exists())
+
+        token = "zero-people"
+        self.addCleanup(cache.delete, views._gedcom_preview_key(token))
+        cache.set(
+            views._gedcom_preview_key(token),
+            {
+                "user_id": self.administrator.pk,
+                "people": 0,
+                "file_name": "empty.ged",
+                "data": document(""),
+            },
+            timeout=60,
+        )
+        response = self.client.post(self.confirm_url, {"token": token})
+        self.assertContains(response, "The file has no people to import.")
+        self.assertFalse(Person.objects.exists())
+        self.assertFalse(ChangeSet.objects.exists())
+
+    def test_different_upload_cannot_override_cached_preview_bytes(self) -> None:
+        self.client.force_login(self.administrator)
+        first = self.preview()
+        first_token = first.context["token"]
+        other_body = "0 @I1@ INDI\n1 NAME Other /Person/\n"
+        second = self.preview(body=other_body)
+        second_token = second.context["token"]
+        self.assertNotEqual(first_token, second_token)
+
+        response = self.client.post(
+            self.confirm_url,
+            {
+                "token": first_token,
+                "file": SimpleUploadedFile("other.ged", document(other_body)),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Person.objects.count(), 3)
+        self.assertTrue(Person.objects.filter(given_name="Νίκος").exists())
+        self.assertFalse(Person.objects.filter(given_name="Other").exists())
+
+    def test_losses_are_visible_and_need_explicit_acceptance(self) -> None:
+        self.client.force_login(self.administrator)
+        body = "0 @I1@ INDI\n1 NAME Fictional /Person/\n1 NOTE private words\n"
+        response = self.preview(body=body)
+        self.assertContains(response, "Data that will be dropped")
+        self.assertContains(response, "NOTE is not supported")
+        self.assertNotContains(response, "private words")
+        token = response.context["token"]
+
+        response = self.client.post(self.confirm_url, {"token": token})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "To drop the data listed")
+        self.assertFalse(Person.objects.exists())
+
+        for value in ("false", "on", "true", ""):
+            with self.subTest(accept_losses=value):
+                response = self.client.post(
+                    self.confirm_url, {"token": token, "accept_losses": value}
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(Person.objects.exists())
+
+        response = self.client.post(
+            self.confirm_url, {"token": token, "accept_losses": "1"}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Person.objects.count(), 1)
+
+    def test_errors_are_visible_and_prevent_confirmation(self) -> None:
+        self.client.force_login(self.administrator)
+        response = self.preview(content=b"0 HEAD\n")
+        self.assertContains(response, "Errors")
+        self.assertFalse(response.context["token"])
+        self.assertNotContains(response, "Confirm import")
+
+        with edit(self.administrator) as editor:
+            editor.save(Person(given_name="Fictional"))
+        response = self.preview()
+        self.assertContains(response, "The tree already has people; import needs none.")
+        self.assertFalse(response.context["token"])
+        self.assertEqual(Person.objects.count(), 1)
+
+    def test_confirmed_preview_refuses_a_tree_that_became_populated(self) -> None:
+        self.client.force_login(self.administrator)
+        response = self.preview()
+        token = response.context["token"]
+        with edit(self.administrator) as editor:
+            editor.save(Person(given_name="Fictional"))
+        response = self.client.post(self.confirm_url, {"token": token})
+        self.assertContains(response, "The tree already has people; import needs none.")
+        self.assertNotContains(response, "Confirm import")
+        self.assertEqual(Person.objects.count(), 1)
+
+    def test_stale_or_mismatched_previews_do_not_import(self) -> None:
+        self.client.force_login(self.administrator)
+        response = self.preview()
+        token = response.context["token"]
+
+        other = User.objects.create_user("other", role=User.Role.ADMIN)
+        other_client = Client()
+        other_client.force_login(other)
+        response = other_client.post(self.confirm_url, {"token": token})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "expired or is not available")
+        self.assertFalse(Person.objects.exists())
+
+        cache.delete(views._gedcom_preview_key(token))
+        response = self.client.post(self.confirm_url, {"token": token})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "expired")
+        response = self.client.post(self.confirm_url, {})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Person.objects.exists())
+
+    def test_upload_rejects_large_and_non_gedcom_files(self) -> None:
+        self.client.force_login(self.administrator)
+        with mock.patch("main.forms.MAX_GEDCOM_UPLOAD_SIZE", 10):
+            response = self.preview(content=b"0 HEAD\n0 TRLR\n")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "The file is too large.")
+        response = self.preview(name="family.txt")
+        self.assertContains(response, "with a .ged extension")
+        self.assertFalse(Person.objects.exists())
+
+    def test_oversized_request_is_rejected_before_view_and_csrf_still_works(
+        self,
+    ) -> None:
+        self.client.force_login(self.administrator)
+        with mock.patch("main.middleware.MAX_IMPORT_REQUEST_SIZE", 100):
+            response = self.preview()
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.content, b"Request is too large.")
+        self.assertFalse(Person.objects.exists())
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.administrator)
+        csrf_client.get(self.upload_url)
+        csrf_token = csrf_client.cookies["csrftoken"].value
+        response = csrf_client.post(
+            self.upload_url,
+            {"file": SimpleUploadedFile("family.ged", document(GRAMPS))},
+        )
+        self.assertEqual(response.status_code, 403)
+        response = csrf_client.post(
+            self.upload_url,
+            {
+                "csrfmiddlewaretoken": csrf_token,
+                "file": SimpleUploadedFile("family.ged", document(GRAMPS)),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        if response.context["token"]:
+            self.addCleanup(
+                cache.delete,
+                views._gedcom_preview_key(response.context["token"]),
+            )
+
+    def test_gedcom_diagnostics_are_english_by_default_and_translate_to_greek(
+        self,
+    ) -> None:
+        body = "0 @I1@ INDI\n1 NAME Fictional /Person/\n1 NOTE private words\n"
+        report = import_gedcom(document(body), self.administrator)
+        self.assertEqual(
+            report.losses,
+            ["INDI.NOTE is not supported: 1 time(s), first at line 8."],
+        )
+        self.assertEqual(
+            import_gedcom(b"0 HEAD\n", self.administrator).errors,
+            ["The file is incomplete: it needs HEAD first and TRLR last."],
+        )
+        with translation.override("el"):
+            greek = import_gedcom(document(body), self.administrator)
+            self.assertIn("δεν υποστηρίζεται", greek.losses[0])
+            self.assertEqual(
+                import_gedcom(b"0 HEAD\n", self.administrator).errors,
+                ["Το αρχείο είναι ελλιπές: χρειάζεται HEAD πρώτο και TRLR τελευταίο."],
+            )
+        self.client.force_login(self.administrator)
+        self.client.post("/i18n/setlang/", {"language": "el"})
+        response = self.preview(body=body)
+        self.assertContains(response, "Δεδομένα που θα απορριφθούν")
+        self.assertContains(response, "δεν υποστηρίζεται")
+        self.assertNotContains(response, "INDI.NOTE is not supported")
+
+    def test_import_interface_translates(self) -> None:
+        self.client.force_login(self.administrator)
+        self.client.post("/i18n/setlang/", {"language": "el"})
+        response = self.client.get(self.upload_url)
+        self.assertContains(response, "Εισαγωγή GEDCOM")
+        self.assertContains(response, "Προεπισκόπηση εισαγωγής")

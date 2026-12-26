@@ -1,5 +1,6 @@
 """Views for the private family browser."""
 
+import secrets
 import unicodedata
 from typing import Any
 
@@ -26,6 +27,7 @@ from .forms import (
     ExistingParentChildForm,
     ExistingPartnershipForm,
     ExistingSiblingForm,
+    GedcomImportForm,
     LifeEventForm,
     ParentChildLinkForm,
     ParentChildRelativeForm,
@@ -34,6 +36,7 @@ from .forms import (
     PersonForm,
     SiblingForm,
 )
+from .gedcom_import import Report, import_gedcom
 from .insights import (
     ancestor_fan,
     branch_members,
@@ -104,6 +107,16 @@ def _require_editor(request: HttpRequest) -> User:
     return request.user
 
 
+def _can_administer(request: HttpRequest) -> bool:
+    return isinstance(request.user, User) and request.user.can_administer
+
+
+def _require_administrator(request: HttpRequest) -> User:
+    if not isinstance(request.user, User) or not request.user.can_administer:
+        raise PermissionDenied
+    return request.user
+
+
 def _add_errors(form: BaseForm, error: Exception) -> None:
     if isinstance(error, ValidationError):
         for message in error.messages:
@@ -158,6 +171,7 @@ def _render_people(
         "query": query,
         "person_form": PersonForm() if person_form is None else person_form,
         "can_edit": _can_edit(request),
+        "can_administer": _can_administer(request),
     }
     return render(request, "main/people.html", context)
 
@@ -507,6 +521,7 @@ def _tree_page_context(
             "retry": _("Retry"),
         },
         "can_edit": _can_edit(request),
+        "can_administer": _can_administer(request),
         "person": None,
     }
     if focus_person is not None:
@@ -1255,3 +1270,139 @@ def history_undo(request: HttpRequest, pk: int) -> HttpResponse:
     else:
         messages.success(request, _("Undone."))
     return redirect("main:history")
+
+
+GEDCOM_PREVIEW_TIMEOUT = 15 * 60
+_GEDCOM_PREVIEW_KEY_PREFIX = "gedcom-import-preview:"
+
+
+def _gedcom_preview_key(token: str) -> str:
+    return f"{_GEDCOM_PREVIEW_KEY_PREFIX}{token}"
+
+
+def _gedcom_count_rows(report: Report) -> list[dict[str, Any]]:
+    labels = {
+        "people": (_("person"), _("people")),
+        "events": (_("life event"), _("life events")),
+        "partnerships": (_("partnership"), _("partnerships")),
+        "parent_links": (_("parent–child link"), _("parent–child links")),
+    }
+    rows = []
+    for name, (singular, plural) in labels.items():
+        if name not in report.counts:
+            continue
+        count = report.counts[name]
+        rows.append({"count": count, "label": singular if count == 1 else plural})
+    return rows
+
+
+def _render_gedcom_preview(
+    request: HttpRequest,
+    report: Report,
+    *,
+    token: str,
+    file_name: str,
+    confirmation_error: str = "",
+) -> HttpResponse:
+    return render(
+        request,
+        "main/gedcom_import_preview.html",
+        {
+            "report": report,
+            "counts": _gedcom_count_rows(report),
+            "token": token,
+            "file_name": file_name,
+            "confirmation_error": confirmation_error,
+        },
+    )
+
+
+def _render_gedcom_import_error(request: HttpRequest, message: str) -> HttpResponse:
+    return render(
+        request,
+        "main/gedcom_import.html",
+        {"form": GedcomImportForm(), "error": message},
+    )
+
+
+@login_required
+def gedcom_import(request: HttpRequest) -> HttpResponse:
+    user = _require_administrator(request)
+    form = GedcomImportForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+    )
+    if request.method == "POST" and form.is_valid():
+        uploaded = form.cleaned_data["file"]
+        data = uploaded.read()
+        report = import_gedcom(data, user, dry_run=True)
+        if not report.errors and not report.counts.get("people", 0):
+            report.errors.append(_("The file has no people to import."))
+        token = ""
+        if not report.errors:
+            token = secrets.token_urlsafe(32)
+            cache.set(
+                _gedcom_preview_key(token),
+                {
+                    "user_id": user.pk,
+                    "people": report.counts.get("people", 0),
+                    "file_name": uploaded.name,
+                    "data": data,
+                },
+                timeout=GEDCOM_PREVIEW_TIMEOUT,
+            )
+        return _render_gedcom_preview(
+            request,
+            report,
+            token=token,
+            file_name=uploaded.name,
+        )
+    return render(request, "main/gedcom_import.html", {"form": form})
+
+
+@login_required
+@require_POST
+def gedcom_import_confirm(request: HttpRequest) -> HttpResponse:
+    user = _require_administrator(request)
+    token = request.POST.get("token", "")
+    if not token or len(token) > 128:
+        return _render_gedcom_import_error(
+            request,
+            _("This preview has expired or is not available. Upload the file again."),
+        )
+    entry = cache.get(_gedcom_preview_key(token))
+    if not isinstance(entry, dict) or entry.get("user_id") != user.pk:
+        return _render_gedcom_import_error(
+            request,
+            _("This preview has expired or is not available. Upload the file again."),
+        )
+    data = entry.get("data")
+    if not isinstance(data, bytes):
+        return _render_gedcom_import_error(
+            request,
+            _("This preview has expired or is not available. Upload the file again."),
+        )
+    if not entry.get("people", 0):
+        return _render_gedcom_import_error(
+            request,
+            _("The file has no people to import."),
+        )
+    accept_losses = request.POST.get("accept_losses") == "1"
+    report = import_gedcom(data, user, accept_losses=accept_losses)
+    if report.imported and not report.counts.get("people", 0):
+        report.imported = False
+        report.errors.append(_("The file has no people to import."))
+    if report.imported:
+        cache.delete(_gedcom_preview_key(token))
+        messages.success(request, _("Imported GEDCOM file."))
+        return redirect("main:index")
+    confirmation_error = ""
+    if report.losses and not accept_losses and not report.errors:
+        confirmation_error = _("To drop the data listed, confirm that you accept it.")
+    return _render_gedcom_preview(
+        request,
+        report,
+        token="" if report.errors else token,
+        file_name=str(entry.get("file_name", "")),
+        confirmation_error=confirmation_error,
+    )

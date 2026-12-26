@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block title %}{% trans "Import GEDCOM" %}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>{% trans "Import GEDCOM" %}</h1>
+</div>
+
+<p class="muted">{% trans "Choose a GEDCOM file to preview it. Nothing is imported until you confirm." %}</p>
+
+{% if error %}
+<ul class="messages" role="alert">
+    <li class="message message-error">{{ error }}</li>
+</ul>
+{% endif %}
+
+<form class="import-form" method="post" enctype="multipart/form-data" action="{% url "main:gedcom_import" %}">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="button">{% trans "Preview import" %}</button>
+</form>
+{% endblock %}

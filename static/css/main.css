@@ -325,6 +325,48 @@ select {
     margin: 1rem 0 1.5rem;
 }
 
+.import-form {
+    max-width: 32rem;
+}
+
+.import-form input[type="file"] {
+    max-width: 100%;
+}
+
+.import-section {
+    margin-top: 1.25rem;
+}
+
+.import-section h2 {
+    margin-bottom: 0.5rem;
+}
+
+.import-counts,
+.import-warnings,
+.import-losses {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.import-counts li,
+.import-warnings li,
+.import-losses li {
+    padding: 0.2rem 0;
+    overflow-wrap: anywhere;
+}
+
+.import-losses {
+    color: var(--danger);
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    color: var(--ink);
+    font-size: 0.9375rem;
+}
+
 .people-list {
     margin: 0;
     padding: 0;
@@ -890,6 +932,7 @@ select {
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 0.35rem;
     margin: 0;
     color: var(--ink-muted);
 }

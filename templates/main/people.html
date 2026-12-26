@@ -7,6 +7,9 @@
 {% block content %}
 <div class="page-head">
     <h1>{% trans "People" %}</h1>
+    {% if can_administer %}
+    <a href="{% url "main:gedcom_import" %}">{% trans "Import GEDCOM" %}</a>
+    {% endif %}
     {% if query %}
     <p class="muted">{% blocktrans count counter=people_count %}{{ counter }} match{% plural %}{{ counter }} matches{% endblocktrans %}</p>
     {% endif %}

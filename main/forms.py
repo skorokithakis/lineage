@@ -1,11 +1,33 @@
 """Forms used by the family browser."""
 
 from django import forms
+from django.core.files.uploadedfile import UploadedFile
 from django.utils.translation import gettext_lazy as _
 
 from .models import LifeEvent, ParentChild, Partnership, Person
 
 SEX_CHOICES = [("", _("Not specified")), *Person.Sex.choices]
+MAX_GEDCOM_UPLOAD_SIZE = 5 * 1024 * 1024
+
+
+class GedcomImportForm(forms.Form):
+    file = forms.FileField(
+        label=_("GEDCOM file"),
+        widget=forms.ClearableFileInput(attrs={"accept": ".ged"}),
+    )
+
+    def clean_file(self) -> UploadedFile:
+        uploaded = self.cleaned_data["file"]
+        if uploaded.size > MAX_GEDCOM_UPLOAD_SIZE:
+            raise forms.ValidationError(
+                _("The file is too large. The maximum size is %(size)s MB.")
+                % {"size": MAX_GEDCOM_UPLOAD_SIZE // (1024 * 1024)}
+            )
+        if not uploaded.name.lower().endswith(".ged"):
+            raise forms.ValidationError(
+                _("Upload a GEDCOM file with a .ged extension.")
+            )
+        return uploaded
 
 
 class PersonForm(forms.ModelForm):
