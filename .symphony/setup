@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# QA always uses the local SQLite mode. An inherited PRODUCTION or IN_DOCKER
+# would point setup at a real database and create the admin/admin account there.
+unset PRODUCTION IN_DOCKER
+
+uv sync
+uv run ./manage.py migrate
+DJANGO_SUPERUSER_USERNAME=admin \
+DJANGO_SUPERUSER_PASSWORD=admin \
+DJANGO_SUPERUSER_EMAIL=admin@example.com \
+uv run ./manage.py createsuperuser --noinput

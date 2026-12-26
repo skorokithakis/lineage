@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# QA always uses the local SQLite mode. An inherited PRODUCTION or IN_DOCKER
+# would point setup at a real database and create the admin/admin account there.
+unset PRODUCTION IN_DOCKER
+
+exec uv run ./manage.py runserver "0.0.0.0:${PORT:-8000}"

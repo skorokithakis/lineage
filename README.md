@@ -162,6 +162,17 @@ uv run ./manage.py runserver
 
 The app runs at [http://localhost:8000/](http://localhost:8000/). Create the first administrator with `uv run ./manage.py createsuperuser`, then create the other accounts in `/admin/`.
 
+### QA with Symphony
+
+Symphony runs `.symphony/setup` once after a fresh clone and `.symphony/serve` while a ticket is in QA:
+
+```bash
+.symphony/setup
+.symphony/serve
+```
+
+`setup` installs dependencies, migrates the SQLite database, and creates the superuser `admin` with password `admin` and email `admin@example.com`. `serve` listens on `0.0.0.0:${PORT:-8000}`.
+
 ## Environment variables
 
 Local development needs no configuration. Production mode is enabled by `PRODUCTION=1`, which the Dockerfile sets for every process in the image (Compose turns it off). In production, these are required at startup:
