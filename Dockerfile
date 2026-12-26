@@ -19,6 +19,6 @@ RUN /code/manage.py collectstatic --noinput
 
 # Set after collectstatic, which runs without production secrets. Every process
 # in the deployed image (web, predeploy, `dokku run`) is then in production mode,
-# so a missing service link fails loudly instead of falling back to SQLite.
-# Compose overrides this for local development.
+# so a missing database configuration fails loudly instead of writing into the
+# image. Compose overrides this for local development.
 ENV PRODUCTION=1

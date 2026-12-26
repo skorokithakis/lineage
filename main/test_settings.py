@@ -13,14 +13,13 @@ class ProductionDatabaseSettingsTests(TestCase):
         self, **environment: str | None
     ) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
-        for name in ("DATABASE_URL", "POSTGRES_PASSWORD", "IN_DOCKER"):
+        for name in ("DATABASE_URL", "SQLITE_PATH"):
             env.pop(name, None)
         env.update(
             {
                 "PRODUCTION": "1",
                 "SECRET_KEY": "test-secret",
                 "ALLOWED_HOSTS": "example.com",
-                "REDIS_URL": "redis://redis/1",
             }
         )
         for name, value in environment.items():
@@ -50,24 +49,7 @@ class ProductionDatabaseSettingsTests(TestCase):
         database: dict[str, object] = json.loads(result.stdout)
         return database
 
-    def test_compose_password_is_used_directly(self) -> None:
-        password = "p@ss:w/rd?%20#"
-        database = self.database(POSTGRES_PASSWORD=password)
-        self.assertEqual(database["PASSWORD"], password)
-        self.assertEqual(database["NAME"], "postgres")
-        self.assertEqual(database["USER"], "postgres")
-        self.assertEqual(database["HOST"], "db")
-        self.assertEqual(database["PORT"], 5432)
-        self.assertEqual(database["ENGINE"], "django.db.backends.postgresql")
-
-    def test_missing_or_empty_postgres_password_fails_closed(self) -> None:
-        for value in (None, ""):
-            with self.subTest(value=value):
-                result = self.run_settings(POSTGRES_PASSWORD=value)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("POSTGRES_PASSWORD", result.stderr)
-
-    def test_dokku_database_url_is_still_used(self) -> None:
+    def test_dokku_database_url_uses_postgres(self) -> None:
         database = self.database(
             DATABASE_URL="postgres://lineage:secret@db.example.com:5432/lineage"
         )
@@ -76,3 +58,20 @@ class ProductionDatabaseSettingsTests(TestCase):
         self.assertEqual(database["PASSWORD"], "secret")
         self.assertEqual(database["HOST"], "db.example.com")
         self.assertEqual(database["PORT"], 5432)
+        self.assertEqual(database["ENGINE"], "django.db.backends.postgresql")
+
+    def test_sqlite_path_uses_sqlite(self) -> None:
+        database = self.database(SQLITE_PATH="/data/db.sqlite3")
+        self.assertEqual(database["NAME"], "/data/db.sqlite3")
+        self.assertEqual(database["ENGINE"], "django.db.backends.sqlite3")
+
+    def test_missing_database_configuration_fails_closed(self) -> None:
+        for environment in (
+            {"DATABASE_URL": None, "SQLITE_PATH": None},
+            {"DATABASE_URL": "", "SQLITE_PATH": ""},
+        ):
+            with self.subTest(environment=environment):
+                result = self.run_settings(**environment)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("DATABASE_URL", result.stderr)
+                self.assertIn("SQLITE_PATH", result.stderr)

@@ -3,8 +3,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# QA always uses the local SQLite mode. An inherited PRODUCTION or IN_DOCKER
-# would point setup at a real database and create the admin/admin account there.
-unset PRODUCTION IN_DOCKER
+# QA always uses the local SQLite file. An inherited PRODUCTION, DATABASE_URL or
+# SQLITE_PATH would point setup at a real database and create the admin/admin
+# account there.
+unset PRODUCTION DATABASE_URL SQLITE_PATH
 
 exec uv run ./manage.py runserver "0.0.0.0:${PORT:-8000}"

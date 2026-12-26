@@ -19,7 +19,6 @@ from django.core.exceptions import ImproperlyConfigured
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-IN_DOCKER = bool(os.getenv("IN_DOCKER"))
 IN_PRODUCTION = os.getenv("PRODUCTION") == "1"
 
 
@@ -35,8 +34,6 @@ def required_env(name: str) -> str:
 # SECURITY WARNING: don't run with debug turned on in production!
 if IN_PRODUCTION:
     SECRET_KEY = required_env("SECRET_KEY")
-    DATABASE_URL = os.getenv("DATABASE_URL")
-    REDIS_URL = required_env("REDIS_URL")
     ALLOWED_HOSTS = [
         host.strip()
         for host in required_env("ALLOWED_HOSTS").split(",")
@@ -114,93 +111,83 @@ AUTH_USER_MODEL = "main.User"
 LOGIN_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
 
-# Adjust this to taste.
-SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+# Sessions stay in the database so logins survive restarts without an external
+# service. The app has no remember-me option, so logins last ten years, but
+# Chrome caps cookie lifetime at 400 days and the cookie is not renewed on
+# ordinary requests. Saving the session on every request refreshes the expiry
+# cookie so active users stay signed in.
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_COOKIE_AGE = 10 * 365 * 24 * 60 * 60
+SESSION_SAVE_EVERY_REQUEST = True
 
-if IN_DOCKER:
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL:
+    # Running under Dokku, where the PostgreSQL link supplies DATABASE_URL.
+    match = re.match(
+        r"^postgres://(?P<username>.*?):(?P<password>.*?)@(?P<host>.*?):(?P<port>\d+)/(?P<db>.*?)$",
+        DATABASE_URL,
+    )
+    if match is None:
+        raise ImproperlyConfigured(
+            "DATABASE_URL must be in postgres://user:password@host:port/name format."
+        )
+    database = match.groupdict()
+
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": "postgres",
-            "USER": "postgres",
-            "PASSWORD": "password",
-            "HOST": "db",
-            "PORT": 5432,
+            "NAME": database["db"],
+            "USER": database["username"],
+            "PASSWORD": database["password"],
+            "HOST": database["host"],
+            "PORT": int(database["port"]),
             # Keep connections in the pool for an hour.
             "CONN_MAX_AGE": 60 * 60,
         }
     }
-
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.redis.RedisCache",
-            "LOCATION": "redis://redis/1",
-        }
-    }
-
-    SESSION_CACHE_ALIAS = "default"
-    SESSION_COOKIE_AGE = 365 * 24 * 60 * 60
-elif IN_PRODUCTION:
-    if DATABASE_URL:
-        # Running under Dokku, where the PostgreSQL link supplies DATABASE_URL.
-        match = re.match(
-            r"^postgres://(?P<username>.*?):(?P<password>.*?)@(?P<host>.*?):(?P<port>\d+)/(?P<db>.*?)$",
-            DATABASE_URL,
-        )
-        if match is None:
-            raise ImproperlyConfigured(
-                "DATABASE_URL must be in postgres://user:password@host:port/name format."
-            )
-        database = match.groupdict()
-
-        DATABASES = {
-            "default": {
-                "ENGINE": "django.db.backends.postgresql",
-                "NAME": database["db"],
-                "USER": database["username"],
-                "PASSWORD": database["password"],
-                "HOST": database["host"],
-                "PORT": int(database["port"]),
-                # Keep connections in the pool for an hour.
-                "CONN_MAX_AGE": 60 * 60,
-            }
-        }
-    else:
-        # Running under Harbormaster, which passes POSTGRES_PASSWORD to the db
-        # service. Using it directly rather than in a URL keeps passwords with
-        # characters such as "@" intact.
-        DATABASES = {
-            "default": {
-                "ENGINE": "django.db.backends.postgresql",
-                "NAME": "postgres",
-                "USER": "postgres",
-                "PASSWORD": required_env("POSTGRES_PASSWORD"),
-                "HOST": "db",
-                "PORT": 5432,
-                # Keep connections in the pool for an hour.
-                "CONN_MAX_AGE": 60 * 60,
-            }
-        }
-
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.redis.RedisCache",
-            "LOCATION": REDIS_URL,
-        }
-    }
-
-    SESSION_CACHE_ALIAS = "default"
-    SESSION_ENGINE = "django.contrib.sessions.backends.cache"
-    SESSION_COOKIE_AGE = 365 * 24 * 60 * 60
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
 else:
+    sqlite_path = os.getenv("SQLITE_PATH")
+    if IN_PRODUCTION and not sqlite_path:
+        raise ImproperlyConfigured(
+            "DATABASE_URL or SQLITE_PATH must be set in production."
+        )
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": sqlite_path or str(BASE_DIR / "db.sqlite3"),
+            "OPTIONS": {
+                # Three uWSGI workers write to the same file, so WAL lets reads
+                # and writes overlap and the timeout waits for locks instead of
+                # failing immediately. IMMEDIATE takes the write lock up front.
+                "transaction_mode": "IMMEDIATE",
+                "timeout": 20,
+                "init_command": "PRAGMA journal_mode=WAL;",
+            },
         }
     }
+
+if IN_PRODUCTION:
+    # Production runs multiple uWSGI workers, so they share a file cache under
+    # /tmp, which Compose mounts as tmpfs. It is private to the container, is
+    # cleared on every restart and is never on a volume or in backups.
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+            "LOCATION": "/tmp/lineage-cache",
+        }
+    }
+else:
+    # Development runs a single runserver process, so an in-process cache is
+    # enough and avoids leaving cached GEDCOM previews on disk.
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+
+if IN_PRODUCTION:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 if os.getenv("EMAIL_URL", ""):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"

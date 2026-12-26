@@ -9,7 +9,6 @@ dependencies = [
     "djangoql",
     "shortuuid",
     "psycopg2-binary",
-    "redis",
     "sentry-sdk",
     "uwsgi",
     "whitenoise",

@@ -5,34 +5,16 @@ services:
       bash -c "./manage.py migrate --noinput &&
                exec /usr/local/bin/uwsgi --chdir=/code/ --ini=/code/misc/dokku/uwsgi.ini"
     environment:
-      - REDIS_URL=redis://redis/1
+      - SQLITE_PATH=/data/db.sqlite3
       - ALLOWED_HOSTS
       - SECRET_KEY
-      - POSTGRES_PASSWORD
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp
     ports:
       - "127.0.0.1:55748:5000"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    restart: unless-stopped
-  db:
-    image: postgres:19.0
-    stop_signal: SIGINT  # Fast shutdown.
-    environment:
-      - POSTGRES_PASSWORD
-    volumes:
-      - postgres:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h localhost -p 5432 -U postgres"]
-      timeout: 30s
-      interval: 5s
-    restart: unless-stopped
-  redis:
-    image: redis:8.12.2
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
     restart: unless-stopped
 
 volumes:
-  postgres:
+  data:
