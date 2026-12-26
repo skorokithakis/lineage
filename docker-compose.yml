@@ -1,16 +1,20 @@
 services:
   web:
-    command: >
-      bash -c "./manage.py migrate &&
-               exec ./manage.py runserver 0.0.0.0:8000"
-    user: ${UID:-1000}:${UID:-1000}
     build: .
-    stop_signal: SIGINT  # The devserver only stops on SIGINT.
-    stdin_open: true
-    tty: true
-    volumes:
-      - .:/code:cached
-    ports:
-      - "127.0.0.1:8000:8000"
+    command: >
+      bash -c "./manage.py migrate --noinput &&
+               exec /usr/local/bin/uwsgi --chdir=/code/ --ini=/code/misc/dokku/uwsgi.ini"
     environment:
-      PRODUCTION: 0
+      - SQLITE_PATH=/data/db.sqlite3
+      - ALLOWED_HOSTS
+      - SECRET_KEY
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:55748:5000"
+    restart: unless-stopped
+
+volumes:
+  data:

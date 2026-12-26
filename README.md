@@ -87,7 +87,7 @@ The commands are for fish. Each backup goes to a new file that only your account
 
 Backups use SQLite's online backup API, so the application can stay running. Stop the application before restoring.
 
-With Docker Compose, `docker-compose.harbormaster.yml` keeps SQLite in the named `data` volume at `/data/db.sqlite3`:
+With Docker Compose, `docker-compose.yml` keeps SQLite in the named `data` volume at `/data/db.sqlite3`:
 
 ```fish
 # Back up. The app can stay running.
@@ -95,23 +95,23 @@ umask 077
 set stamp (date +%F-%H%M%S)
 set backup ../lineage-$stamp.sqlite3
 set container_backup /tmp/backup-$stamp.sqlite3
-docker compose -f docker-compose.harbormaster.yml exec -T main python -c 'import sqlite3, sys; source = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True); destination = sqlite3.connect(sys.argv[2]); source.backup(destination); destination.close(); source.close()' /data/db.sqlite3 $container_backup
-and docker compose -f docker-compose.harbormaster.yml exec -T main cat $container_backup >? $backup
-and docker compose -f docker-compose.harbormaster.yml exec -T main rm $container_backup
+docker compose exec -T web python -c 'import sqlite3, sys; source = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True); destination = sqlite3.connect(sys.argv[2]); source.backup(destination); destination.close(); source.close()' /data/db.sqlite3 $container_backup
+and docker compose exec -T web cat $container_backup >? $backup
+and docker compose exec -T web rm $container_backup
 
 # Restore. This replaces the database, so stop the app first.
 umask 077
 set backup ../lineage-2026-01-01-120000.sqlite3
 set stamp (date +%F-%H%M%S)
-docker compose -f docker-compose.harbormaster.yml stop main
-and docker compose -f docker-compose.harbormaster.yml run --rm --no-deps -T main python -c 'import sqlite3, sys; source = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True); destination = sqlite3.connect(sys.argv[2]); source.backup(destination); destination.close(); source.close()' /data/db.sqlite3 /data/db.sqlite3.rollback-$stamp
-and docker compose -f docker-compose.harbormaster.yml cp $backup main:/data/restore.sqlite3
-and docker compose -f docker-compose.harbormaster.yml run --rm --no-deps -T main python -c 'import os, sqlite3, sys; path = sys.argv[1]; size = os.path.getsize(path); conn = sqlite3.connect(path); ok = size > 0 and conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok" and conn.execute("SELECT count(*) FROM sqlite_master WHERE type = ? AND name = ?", ("table", "django_migrations")).fetchone()[0] > 0; sys.exit(0 if ok else 1)' /data/restore.sqlite3
-and docker compose -f docker-compose.harbormaster.yml run --rm --no-deps -T main sh -c 'rm -f /data/db.sqlite3-wal /data/db.sqlite3-shm && mv /data/restore.sqlite3 /data/db.sqlite3'
-and docker compose -f docker-compose.harbormaster.yml start main
+docker compose stop web
+and docker compose run --rm --no-deps -T web python -c 'import sqlite3, sys; source = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True); destination = sqlite3.connect(sys.argv[2]); source.backup(destination); destination.close(); source.close()' /data/db.sqlite3 /data/db.sqlite3.rollback-$stamp
+and docker compose cp $backup web:/data/restore.sqlite3
+and docker compose run --rm --no-deps -T web python -c 'import os, sqlite3, sys; path = sys.argv[1]; size = os.path.getsize(path); conn = sqlite3.connect(path); ok = size > 0 and conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok" and conn.execute("SELECT count(*) FROM sqlite_master WHERE type = ? AND name = ?", ("table", "django_migrations")).fetchone()[0] > 0; sys.exit(0 if ok else 1)' /data/restore.sqlite3
+and docker compose run --rm --no-deps -T web sh -c 'rm -f /data/db.sqlite3-wal /data/db.sqlite3-shm && mv /data/restore.sqlite3 /data/db.sqlite3'
+and docker compose start web
 ```
 
-The development `docker-compose.yml` bind-mounts the repository, so its `db.sqlite3` is the same file on the host and uses the local procedure below. Do not use `cp` to replace the live database, which overwrites an existing file without validation.
+For local development, the database is `db.sqlite3` in the repository. Do not use `cp` to replace the live database, which overwrites an existing file without validation.
 
 ```fish
 # Back up. The app can stay running.
@@ -165,15 +165,7 @@ Greek strings are in `locale/el/LC_MESSAGES/django.po`. After editing them, run 
 
 ## Running locally
 
-With Docker Compose (SQLite in the bind-mounted repository):
-
-```bash
-docker compose up
-```
-
-The app runs at [http://localhost:8000/](http://localhost:8000/). Compose runs migrations before starting the development server. Rebuild with `docker compose build` after changing dependencies or the Dockerfile.
-
-Without Compose:
+Development uses uv. `docker-compose.yml` is for production only (see Harbormaster deployment).
 
 ```bash
 uv sync
@@ -196,13 +188,13 @@ Symphony runs `.symphony/setup` once after a fresh clone and `.symphony/serve` w
 
 ## Environment variables
 
-Local development needs no configuration: SQLite uses `db.sqlite3` in the repository and the cache is in-process. Production mode is enabled by `PRODUCTION=1`, which the Dockerfile sets for every process in the image (Compose turns it off). In production, these are required at startup:
+Local development needs no configuration: SQLite uses `db.sqlite3` in the repository and the cache is in-process. Production mode is enabled by `PRODUCTION=1`, which the Dockerfile sets for every process in the image. In production, these are required at startup:
 
 - `SECRET_KEY`
 - `ALLOWED_HOSTS`: comma-separated host names. `localhost` is always added.
 - `DATABASE_URL` or `SQLITE_PATH`:
   - `DATABASE_URL`: PostgreSQL URL in `postgres://user:password@host:port/name` format, supplied by the Dokku PostgreSQL link.
-  - `SQLITE_PATH`: path to the SQLite database file, set by `docker-compose.harbormaster.yml`. Without either variable, production startup fails instead of writing the database into the image.
+  - `SQLITE_PATH`: path to the SQLite database file, set by `docker-compose.yml`. Without either variable, production startup fails instead of writing the database into the image.
 
 Error reporting to Sentry is switched off, because its events could carry family data.
 
@@ -238,7 +230,7 @@ Nginx terminates TLS and forwards requests to the app; configure a certificate w
 
 ## Harbormaster deployment
 
-Harbormaster uses `docker-compose.harbormaster.yml`, which runs the production image behind uwsgi on `127.0.0.1:55748`, with SQLite in a named volume at `/data/db.sqlite3`. The app requires these environment variables:
+`docker-compose.yml` is the production deployment, used by Harbormaster. It runs the production image behind uwsgi on `127.0.0.1:55748`, with SQLite in a named volume at `/data/db.sqlite3`. The app requires these environment variables:
 
 - `SECRET_KEY`
 - `ALLOWED_HOSTS`: comma-separated host names. `localhost` is always added.
@@ -246,7 +238,7 @@ Harbormaster uses `docker-compose.harbormaster.yml`, which runs the production i
 The compose file supplies `SQLITE_PATH` itself. The SQLite database is in a plain named volume, so `manage_volumes: true` in the Harbormaster app entry makes Harbormaster back it with a host directory. From `repos/lineage/`, create the first administrator with no exported variables:
 
 ```bash
-docker compose -f docker-compose.harbormaster.yml exec main ./manage.py createsuperuser
+docker compose exec web ./manage.py createsuperuser
 ```
 
 ## GitHub Actions deployment

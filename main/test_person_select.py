@@ -25,7 +25,7 @@ class PersonSelectTests(TestCase):
         match = re.search(
             r'<select\b[^>]*id="' + re.escape(select_id) + r'"[^>]*>.*?</select>',
             html,
-            re.S,
+            re.DOTALL,
         )
         self.assertIsNotNone(match)
         assert match is not None
@@ -61,9 +61,7 @@ class PersonSelectTests(TestCase):
             with self.subTest(select_id=select_id):
                 tag, options = self.select(content, select_id)
                 self.assertIn("data-person-select", tag)
-                self.assertEqual(
-                    options, [("", empty_label), *expected_people]
-                )
+                self.assertEqual(options, [("", empty_label), *expected_people])
 
         response = self.client.get("/timeline/")
         self.assertEqual(response.status_code, 200)
@@ -77,9 +75,7 @@ class PersonSelectTests(TestCase):
             with self.subTest(select_id=select_id):
                 tag, options = self.select(content, select_id)
                 self.assertIn("data-person-select", tag)
-                self.assertEqual(
-                    options, [("", empty_label), *expected_people]
-                )
+                self.assertEqual(options, [("", empty_label), *expected_people])
 
     def test_profile_panel_link_existing_dropdowns_use_sorted_person_select(
         self,
