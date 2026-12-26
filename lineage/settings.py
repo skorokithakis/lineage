@@ -35,7 +35,7 @@ def required_env(name: str) -> str:
 # SECURITY WARNING: don't run with debug turned on in production!
 if IN_PRODUCTION:
     SECRET_KEY = required_env("SECRET_KEY")
-    DATABASE_URL = required_env("DATABASE_URL")
+    DATABASE_URL = os.getenv("DATABASE_URL")
     REDIS_URL = required_env("REDIS_URL")
     ALLOWED_HOSTS = [
         host.strip()
@@ -140,29 +140,46 @@ if IN_DOCKER:
     SESSION_CACHE_ALIAS = "default"
     SESSION_COOKIE_AGE = 365 * 24 * 60 * 60
 elif IN_PRODUCTION:
-    # Running under Dokku.
-    match = re.match(
-        r"^postgres://(?P<username>.*?):(?P<password>.*?)@(?P<host>.*?):(?P<port>\d+)/(?P<db>.*?)$",
-        DATABASE_URL,
-    )
-    if match is None:
-        raise ImproperlyConfigured(
-            "DATABASE_URL must be in postgres://user:password@host:port/name format."
+    if DATABASE_URL:
+        # Running under Dokku, where the PostgreSQL link supplies DATABASE_URL.
+        match = re.match(
+            r"^postgres://(?P<username>.*?):(?P<password>.*?)@(?P<host>.*?):(?P<port>\d+)/(?P<db>.*?)$",
+            DATABASE_URL,
         )
-    database = match.groupdict()
+        if match is None:
+            raise ImproperlyConfigured(
+                "DATABASE_URL must be in postgres://user:password@host:port/name format."
+            )
+        database = match.groupdict()
 
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": database["db"],
-            "USER": database["username"],
-            "PASSWORD": database["password"],
-            "HOST": database["host"],
-            "PORT": int(database["port"]),
-            # Keep connections in the pool for an hour.
-            "CONN_MAX_AGE": 60 * 60,
+        DATABASES = {
+            "default": {
+                "ENGINE": "django.db.backends.postgresql",
+                "NAME": database["db"],
+                "USER": database["username"],
+                "PASSWORD": database["password"],
+                "HOST": database["host"],
+                "PORT": int(database["port"]),
+                # Keep connections in the pool for an hour.
+                "CONN_MAX_AGE": 60 * 60,
+            }
         }
-    }
+    else:
+        # Running under Harbormaster, which passes POSTGRES_PASSWORD to the db
+        # service. Using it directly rather than in a URL keeps passwords with
+        # characters such as "@" intact.
+        DATABASES = {
+            "default": {
+                "ENGINE": "django.db.backends.postgresql",
+                "NAME": "postgres",
+                "USER": "postgres",
+                "PASSWORD": required_env("POSTGRES_PASSWORD"),
+                "HOST": "db",
+                "PORT": 5432,
+                # Keep connections in the pool for an hour.
+                "CONN_MAX_AGE": 60 * 60,
+            }
+        }
 
     CACHES = {
         "default": {

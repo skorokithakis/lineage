@@ -5,10 +5,10 @@ services:
       bash -c "./manage.py migrate --noinput &&
                exec /usr/local/bin/uwsgi --chdir=/code/ --ini=/code/misc/dokku/uwsgi.ini"
     environment:
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/postgres
       - REDIS_URL=redis://redis/1
       - ALLOWED_HOSTS
       - SECRET_KEY
+      - POSTGRES_PASSWORD
     ports:
       - "127.0.0.1:55748:5000"
     depends_on:
@@ -21,11 +21,7 @@ services:
     image: postgres:19.0
     stop_signal: SIGINT  # Fast shutdown.
     environment:
-      # Not a secret: db publishes no port, so only the containers in this
-      # Compose project can reach it. A literal keeps `docker compose` usable
-      # without any variables set, and avoids putting an unescaped secret into
-      # DATABASE_URL, which settings.py splits on "@".
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:

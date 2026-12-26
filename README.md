@@ -179,8 +179,8 @@ Local development needs no configuration. Production mode is enabled by `PRODUCT
 
 - `SECRET_KEY`
 - `ALLOWED_HOSTS`: comma-separated host names. `localhost` is always added.
-- `DATABASE_URL`: supplied by the Dokku PostgreSQL link.
-- `REDIS_URL`: supplied by the Dokku Redis link.
+- `REDIS_URL`: supplied by the Dokku Redis link, or set by `docker-compose.harbormaster.yml`.
+- `DATABASE_URL`: supplied by the Dokku PostgreSQL link. When it is unset, as under Harbormaster, the app instead connects to the `db` service with `POSTGRES_PASSWORD`, which must then be set.
 
 Error reporting to Sentry is switched off, because its events could carry family data.
 
@@ -222,8 +222,11 @@ Harbormaster uses `docker-compose.harbormaster.yml`, which runs the production i
 
 - `SECRET_KEY`
 - `ALLOWED_HOSTS`: comma-separated host names. `localhost` is always added.
+- `POSTGRES_PASSWORD`: passed to both the `main` and `db` services and used directly as the database password, so it can contain any characters, including `@`.
 
-The compose file supplies `DATABASE_URL` and `REDIS_URL` itself. The database password is a fixed value, because the database publishes no port. The PostgreSQL data is in a plain named volume, so `manage_volumes: true` in the Harbormaster app entry makes Harbormaster back it with a host directory. Create the first administrator with:
+Upgrading an existing deployment: `POSTGRES_PASSWORD` must match the current `postgres` role password on existing volumes. If the volume was initialized with the previous fixed password, rotate the role password in place to match the secret before deploying. Never recreate the volume.
+
+The compose file supplies `REDIS_URL` itself. The PostgreSQL data is in a plain named volume, so `manage_volumes: true` in the Harbormaster app entry makes Harbormaster back it with a host directory. From `repos/lineage/`, create the first administrator with no exported variables:
 
 ```bash
 docker compose -f docker-compose.harbormaster.yml exec main ./manage.py createsuperuser
