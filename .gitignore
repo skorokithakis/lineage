@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.python-version
+
+# Django
+*.log
+*.pot
+db.sqlite3
+local_settings.py
+media/
+_static/
+
+# Tooling
+.mypy_cache/
+.ruff_cache/
+.ipython/
+.ipynb_checkpoints/
+
+# Environments
+.env
+.env.*
+.envrc
+!.env.example
+
+# Project
+.vscode/
+.claude/
+.tickets/
+.gnosis/
+
+# Private family data and imports
+*.[gG][eE][dD]
+*.[gG][eE][dD].*
+*.[gG][eE][dD][cC][oO][mM]
+*.[gG][eE][dD][cC][oO][mM].*
+*.[gG][rR][aA][mM][pP][sS]
+*.[gG][pP][kK][gG]
+*.sqlite3*
+*.dump
+*.dump.*
+*.sql
+*.sql.*
+imports/
+backups/

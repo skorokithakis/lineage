@@ -1,0 +1,76 @@
+# Pre-commit, tests and opt-in Dokku deployment.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      generated: ${{ steps.check.outputs.generated }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+    # The template repository contains project_name/settings.py; generated
+    # projects rename it, so only generated projects run the test suite.
+    # hashFiles is only valid in step-level expressions, after checkout.
+    - id: check
+      run: echo "generated=${{ hashFiles('project_name/settings.py') == '' }}" >> "$GITHUB_OUTPUT"
+
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - uses: actions/setup-python@v7.1.0
+      with:
+        python-version: "3.15"
+    - uses: pre-commit/action@v3.0.1
+      with:
+        extra_args: --all-files --hook-stage=manual
+
+  tests:
+    runs-on: ubuntu-latest
+    needs: [detect]
+    if: ${{ needs.detect.outputs.generated == 'true' }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        python-version: "3.15"
+    - run: uv sync
+    # The manifest static files storage requires collected assets before
+    # the test suite can render templates.
+    - run: uv run ./manage.py collectstatic --noinput
+    - run: uv run ./manage.py test --verbosity=2
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: [pre-commit, tests]
+    # Deploy only pushes to master when DOKKU_REMOTE is configured. The
+    # template repository skips tests, which also skips this job.
+    if: ${{ github.event_name == 'push' && vars.DOKKU_REMOTE != '' && needs.tests.result == 'success' }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Set up SSH agent
+      uses: webfactory/ssh-agent@v0.10.0
+      with:
+        ssh-private-key: ${{ secrets.DOKKU_SSH_KEY }}
+    - name: Configure SSH
+      env:
+        DOKKU_KNOWN_HOSTS: ${{ vars.DOKKU_KNOWN_HOSTS }}
+      run: |
+        mkdir -p ~/.ssh
+        chmod 700 ~/.ssh
+        printf '%s\n' "$DOKKU_KNOWN_HOSTS" > ~/.ssh/known_hosts
+        chmod 600 ~/.ssh/known_hosts
+    - name: Deploy to Dokku
+      env:
+        DOKKU_REMOTE: ${{ vars.DOKKU_REMOTE }}
+      run: |
+        git remote add dokku "$DOKKU_REMOTE"
+        git -c core.sshCommand="ssh -o StrictHostKeyChecking=yes" push dokku HEAD:master
+# The verbatim tags keep GitHub expressions intact during project generation.

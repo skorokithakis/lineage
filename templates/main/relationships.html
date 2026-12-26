@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block title %}{% trans "Relationships" %}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>{% trans "Relationships" %}</h1>
+</div>
+
+<form class="filter-form" method="get" action="{% url "main:relationships" %}">
+    <div class="filter-field">
+        <label for="relationship-from">{% trans "From" %}</label>
+        <select id="relationship-from" name="from">
+            <option value="">{% trans "Select a person" %}</option>
+            {% for person in people %}
+            <option value="{{ person.pk }}"{% if person.pk == from_id %} selected{% endif %}>{{ person }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-field">
+        <label for="relationship-to">{% trans "To" %}</label>
+        <select id="relationship-to" name="to">
+            <option value="">{% trans "Select a person" %}</option>
+            {% for person in people %}
+            <option value="{{ person.pk }}"{% if person.pk == to_id %} selected{% endif %}>{{ person }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="button">{% trans "Find relationship" %}</button>
+    {% if from_id or to_id %}
+    <a class="button button-quiet" href="{% url "main:relationships" %}">{% trans "Clear" %}</a>
+    {% endif %}
+</form>
+
+{% if relationship %}
+<section class="relationship-result" aria-live="polite">
+    <p class="relationship-description">{{ relationship.description }}</p>
+    {% if relationship.steps %}
+    <ol class="relationship-path" aria-label="{% trans "Relationship path" %}">
+        {% for step in relationship.steps %}
+        <li class="path-step">
+            <a class="path-person" href="{{ step.url }}" title="{{ step.name }}">
+                {{ step.name }}
+                {% if step.dates %}<span class="path-dates">{{ step.dates }}</span>{% endif %}
+            </a>
+            {% if step.edge_label %}
+            <span class="path-connector">
+                <span class="path-arrow" aria-hidden="true">→</span>
+                <span class="path-edge">{{ step.edge_label }}</span>
+            </span>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% endif %}
+    {% if relationship.found and relationship.steps %}
+    <p class="relationship-links">
+        <a href="{% url "main:index" %}?person={{ relationship.steps.0.person.pk }}">{% trans "Show in tree" %}</a>
+    </p>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

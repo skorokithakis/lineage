@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block title %}{% trans "People" %}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>{% trans "People" %}</h1>
+    {% if query %}
+    <p class="muted">{% blocktrans count counter=people_count %}{{ counter }} match{% plural %}{{ counter }} matches{% endblocktrans %}</p>
+    {% endif %}
+</div>
+
+<form class="search-form" method="get" action="{% url "main:people" %}" role="search">
+    <label class="visually-hidden" for="search">{% trans "Search by name" %}</label>
+    <input id="search" type="search" name="q" value="{{ query }}" placeholder="{% trans "Search by name" %}">
+    <button type="submit" class="button">{% trans "Search" %}</button>
+    {% if query %}
+    <a class="button button-quiet" href="{% url "main:people" %}">{% trans "Clear" %}</a>
+    {% endif %}
+</form>
+
+{% if can_edit %}
+<details class="disclosure add-person">
+    <summary>{% trans "Add person" %}</summary>
+    <form method="post" action="{% url "main:person_add" %}">
+        {% csrf_token %}
+        {{ person_form.as_p }}
+        <button type="submit" class="button">{% trans "Add" %}</button>
+    </form>
+</details>
+{% endif %}
+
+{% if people %}
+<ul class="people-list">
+    {% for person in people %}
+    <li><a href="{% url "main:person_detail" person.pk %}">{{ person }}</a></li>
+    {% endfor %}
+</ul>
+{% elif query %}
+<p class="empty">{% trans "No people match your search." %}</p>
+{% else %}
+<p class="empty">{% trans "No people yet." %}</p>
+{% endif %}
+{% endblock %}

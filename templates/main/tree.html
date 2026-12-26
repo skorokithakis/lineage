@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% load i18n static %}
+
+{% block title %}{% trans "Tree" %}{% endblock %}
+
+{% block main_class %}page tree-page{% endblock %}
+
+{% block content %}
+<div class="tree-workspace">
+    <div class="tree-canvas" id="tree-canvas" tabindex="0" aria-label="{% trans "Family tree" %}" data-focus="{{ focus_id }}" data-panel-url="{% url "main:person_panel" "__pk__" %}">
+        <div class="tree-world" id="tree-world">
+            <svg class="tree-edges" id="tree-edges" aria-hidden="true"></svg>
+            <div class="tree-nodes" id="tree-nodes"></div>
+        </div>
+        {% if person %}
+        <div class="tree-toolbar">
+            <form class="tree-search" id="tree-search-form" role="search" action="{% url "main:index" %}" method="get">
+                <label class="visually-hidden" for="tree-search">{% trans "Search people" %}</label>
+                <input id="tree-search" type="search" name="q" autocomplete="off" placeholder="{% trans "Search people" %}" aria-controls="tree-search-results" aria-expanded="false" aria-autocomplete="list">
+                <ul class="tree-search-results" id="tree-search-results" role="listbox" hidden></ul>
+            </form>
+            <div class="tree-controls" role="group" aria-label="{% trans "Canvas controls" %}">
+                <button type="button" class="button button-quiet" data-action="zoom-out" aria-label="{% trans "Zoom out" %}">−</button>
+                <button type="button" class="button button-quiet" data-action="zoom-in" aria-label="{% trans "Zoom in" %}">+</button>
+                <button type="button" class="button button-quiet" data-action="reset">{% trans "Reset view" %}</button>
+                <button type="button" class="button button-quiet" data-action="refocus">{% trans "Refocus" %}</button>
+            </div>
+        </div>
+        <p class="tree-hint">{% trans "Drag to pan. Scroll or pinch to zoom." %}</p>
+        {% else %}
+        <p class="tree-empty">{% trans "No people yet." %}</p>
+        {% endif %}
+    </div>
+    <aside class="tree-panel" id="tree-panel" aria-label="{% trans "Person" %}">
+        <div class="tree-panel-content" id="tree-panel-content">
+            {% if person %}
+            {% include "main/_profile_panel.html" %}
+            {% endif %}
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ tree_data|json_script:"tree-data" }}
+{{ tree_labels|json_script:"tree-labels" }}
+{% if person %}
+<script src="{% static "js/profile-panel.js" %}" defer></script>
+<script src="{% static "js/tree.js" %}" defer></script>
+{% endif %}
+{% endblock %}

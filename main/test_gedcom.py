@@ -1,0 +1,324 @@
+import tempfile
+from io import StringIO
+from pathlib import Path
+from typing import Any
+
+from django.core.exceptions import ValidationError
+from django.core.management import CommandError, call_command
+from django.test import TestCase
+
+from .editing import edit, undo
+from .gedcom_export import export_gedcom
+from .gedcom_import import import_gedcom
+from .models import ChangeSet, LifeEvent, ParentChild, Partnership, Person, User
+
+HEADER = "0 HEAD\n1 SOUR Gramps\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n"
+
+# Fictional people, laid out as the Gramps exporter writes them.
+GRAMPS = """0 @I1@ INDI
+1 NAME Νίκος /Δοκιμής/
+2 TYPE birth
+2 GIVN Νίκος
+2 SURN Δοκιμής
+1 SEX M
+1 BIRT
+2 DATE ABT 1950
+2 PLAC Πάτρα
+1 FAMS @F1@
+1 CHAN
+2 DATE 1 JAN 2020
+0 @I2@ INDI
+1 NAME Maria /Sample/
+1 SEX F
+1 DEAT Y
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Kid /Sample/
+1 BIRT
+2 DATE (29 FEB)
+1 FAMC @F1@
+2 _FREL Adopted
+2 _MREL birth
+1 ADOP Y
+2 FAMC @F1@
+3 ADOP HUSB
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 MARR
+2 DATE MAR 1975
+1 DIV Y
+2 DATE 1990
+1 CHIL @I3@
+"""
+
+
+def document(body: str) -> bytes:
+    return f"{HEADER}{body}0 TRLR\n".encode()
+
+
+def tree() -> dict[str, Any]:
+    """Describe the tree by names, which unlike IDs survive a round trip."""
+    name = "given_name"
+    return {
+        "people": sorted(Person.objects.values_list(name, "surname", "sex")),
+        "events": sorted(
+            LifeEvent.objects.values_list(
+                f"person__{name}",
+                "kind",
+                "description",
+                "place",
+                "year",
+                "month",
+                "day",
+                "date_text",
+            ),
+            key=repr,
+        ),
+        "unions": sorted(
+            (
+                sorted(
+                    [union.first_partner.given_name, union.second_partner.given_name]
+                ),
+                union.kind,
+                (union.start_year, union.start_month, union.start_day),
+                (union.end_year, union.end_month, union.end_day),
+            )
+            for union in Partnership.objects.all()
+        ),
+        "links": sorted(
+            ParentChild.objects.values_list(f"parent__{name}", f"child__{name}", "kind")
+        ),
+    }
+
+
+class GedcomTests(TestCase):
+    def setUp(self) -> None:
+        self.user = User.objects.create_user("administrator", role=User.Role.ADMIN)
+
+    def test_gramps_import_and_undo(self) -> None:
+        report = import_gedcom(document(GRAMPS), self.user)
+        self.assertTrue(report.imported, report)
+        self.assertEqual(report.losses, [])
+        self.assertEqual(
+            tree()["links"],
+            [("Maria", "Kid", "biological"), ("Νίκος", "Kid", "adoptive")],
+        )
+        birth = LifeEvent.objects.get(person__given_name="Νίκος")
+        self.assertEqual((birth.year, birth.date_text), (None, "ABT 1950"))
+        self.assertEqual(
+            tree()["unions"],
+            [(["Maria", "Νίκος"], "marriage", (1975, 3, None), (1990, None, None))],
+        )
+        undo(self.user, ChangeSet.objects.get())
+        self.assertFalse(Person.objects.exists())
+
+    def test_export_round_trip_keeps_the_tree(self) -> None:
+        with edit(self.user) as editor:
+            people = {}
+            sexes = {"a": "male", "b": "female", "c": "", "d": "", "e": "other"}
+            for name, sex in sexes.items():
+                people[name] = Person(given_name=name, surname="@x@", sex=sex)
+                editor.save(people[name])
+            a, b, c, d, e = people.values()
+            for year, kind in ((1970, "marriage"), (1980, "partnership")):
+                editor.save(
+                    Partnership(
+                        first_partner=a,
+                        second_partner=b,
+                        kind=kind,
+                        start_year=year,
+                        end_month=2,
+                        end_day=3,
+                    )
+                )
+            # Partners, co-parents who were never partners, and an adoption.
+            for parent, child, kind in [
+                (a, c, "biological"),
+                (b, c, "adoptive"),
+                (a, d, "biological"),
+                (c, d, "biological"),
+                (b, d, "adoptive"),
+                (c, e, "biological"),
+                (d, e, "biological"),
+            ]:
+                editor.save(ParentChild(parent=parent, child=child, kind=kind))
+            editor.save(LifeEvent(person=a, kind="occupation", description="x\ny"))
+            editor.save(LifeEvent(person=a, kind="burial"))
+            for kind, partner in (("marriage", c), ("partnership", d)):
+                editor.save(
+                    Partnership(first_partner=e, second_partner=partner, kind=kind)
+                )
+            editor.save(LifeEvent(person=c, kind="birth", date_text="BEF 1990"))
+            editor.save(
+                LifeEvent(
+                    person=c, kind="residence", description="x", date_text="ABT 2000"
+                )
+            )
+            # Ordinary descriptions, however much they look like dates.
+            editor.save(LifeEvent(person=d, kind="other", description="Date: unknown"))
+            editor.save(
+                LifeEvent(person=d, kind="burial", description="Date: ABT 1", year=1990)
+            )
+            editor.save(LifeEvent(person=b, kind="other", description="Census"))
+        before = tree()
+        text, warnings = export_gedcom()
+        self.assertEqual(warnings, [])
+        undo(self.user, ChangeSet.objects.get())
+        report = import_gedcom(text.encode(), self.user)
+        self.assertTrue(report.imported, report)
+        self.assertEqual(report.losses, [])
+        self.assertEqual(tree(), before)
+
+    def test_shared_children_do_not_make_partners(self) -> None:
+        body = GRAMPS.replace("1 MARR\n2 DATE MAR 1975\n1 DIV Y\n2 DATE 1990\n", "")
+        report = import_gedcom(document(body), self.user)
+        self.assertTrue(report.imported, report)
+        self.assertFalse(Partnership.objects.exists())
+        self.assertEqual(len(tree()["links"]), 2)
+        self.assertTrue(any("no partnership" in note for note in report.notices))
+
+    def test_childless_family_without_a_relationship_needs_consent(self) -> None:
+        body = (
+            "0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n"
+            "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n"
+        )
+        report = import_gedcom(document(body), self.user)
+        self.assertFalse(report.imported)
+        self.assertEqual(len(report.losses), 1)
+
+    def test_qualified_dates_never_become_exact(self) -> None:
+        qualified = [
+            "ABT 1950",
+            "EST 2 MAR 1950",
+            "CAL 1950",
+            "BEF 1950",
+            "BET 1950 AND 1960",
+            "INT 1950 (family story)",
+            "@#DJULIAN@ 2 MAR 1900",
+            "BET @#DJULIAN@ 1900 AND @#DJULIAN@ 1901",
+        ]
+        for text in qualified:
+            with self.subTest(text):
+                body = f"0 @I1@ INDI\n1 BIRT\n2 DATE {text}\n"
+                self.assertTrue(import_gedcom(document(body), self.user).imported)
+                event = LifeEvent.objects.get()
+                self.assertEqual(
+                    (event.year, event.month, event.day, event.date_text),
+                    (None, None, None, text),
+                )
+                exported, warnings = export_gedcom()
+                self.assertIn(f"\n1 BIRT\n2 DATE {text}\n", exported)
+                self.assertEqual(warnings, [])
+                undo(self.user, ChangeSet.objects.first())
+
+    def test_written_date_excludes_date_fields_and_survives_undo(self) -> None:
+        with edit(self.user) as editor:
+            person = Person()
+            editor.save(person)
+            event = LifeEvent(person=person, kind="birth", date_text="ABT 1949")
+            editor.save(event)
+        event.year = 1949
+        with self.assertRaises(ValidationError), edit(self.user) as editor:
+            editor.save(event)
+        event.date_text = ""
+        with edit(self.user) as editor:
+            editor.save(event)
+        undo(self.user, ChangeSet.objects.first())
+        event.refresh_from_db()
+        self.assertEqual((event.year, event.date_text), (None, "ABT 1949"))
+
+    def test_adoption_by_a_missing_parent_imports_nothing(self) -> None:
+        family = "0 @F1@ FAM\n1 WIFE @I1@\n1 CHIL @I2@\n"
+        parent = "0 @I1@ INDI\n1 FAMS @F1@\n"
+        child = "0 @I2@ INDI\n1 FAMC @F1@\n"
+        adoption = "1 ADOP Y\n2 FAMC @F1@\n3 ADOP "
+        cases = {
+            "other parent": parent + child + adoption + "HUSB\n" + family,
+            "both parents": parent + child + adoption + "BOTH\n" + family,
+            "father relation": parent + child + "2 _FREL Adopted\n" + family,
+            "family's child": parent + child + family + "2 _FREL Adopted\n",
+            "no parents": child
+            + "2 PEDI adopted\n"
+            + family.replace("1 WIFE @I1@\n", ""),
+        }
+        for case, body in cases.items():
+            with self.subTest(case):
+                report = import_gedcom(document(body), self.user, accept_losses=True)
+                self.assertTrue(report.errors)
+                self.assertFalse(report.imported)
+                self.assertFalse(Person.objects.exists())
+        body = parent + child + adoption + "WIFE\n" + family
+        self.assertTrue(import_gedcom(document(body), self.user).imported)
+        self.assertEqual(ParentChild.objects.get().kind, "adoptive")
+
+    def test_adoption_without_a_family_is_kept_as_an_event(self) -> None:
+        body = "0 @I1@ INDI\n1 ADOP Y\n"
+        self.assertTrue(import_gedcom(document(body), self.user).imported)
+        self.assertEqual(LifeEvent.objects.get().description, "Adoption")
+
+    def test_qualified_union_date_is_a_reported_loss(self) -> None:
+        body = GRAMPS.replace("MAR 1975", "ABT 1975")
+        report = import_gedcom(document(body), self.user)
+        self.assertFalse(report.imported)
+        self.assertEqual(len(report.losses), 1)
+        report = import_gedcom(document(body), self.user, accept_losses=True)
+        self.assertTrue(report.imported)
+        self.assertIsNone(Partnership.objects.get().start_year)
+
+    def test_losses_need_consent(self) -> None:
+        body = "0 @I1@ INDI\n1 NAME A /B/\n1 NOTE private words\n"
+        report = import_gedcom(document(body), self.user)
+        self.assertFalse(report.imported)
+        self.assertEqual(len(report.losses), 1)
+        self.assertNotIn("private words", report.losses[0])
+        self.assertFalse(Person.objects.exists())
+        self.assertTrue(
+            import_gedcom(document(body), self.user, accept_losses=True).imported
+        )
+
+    def test_inconsistent_input_imports_nothing(self) -> None:
+        cases = {
+            "cycle": GRAMPS + "0 @F2@ FAM\n1 HUSB @I3@\n1 CHIL @I2@\n",
+            "missing back reference": GRAMPS.replace("1 FAMS @F1@\n", "", 1),
+            "dangling": GRAMPS.replace("CHIL @I3@", "CHIL @I9@"),
+            "impossible date": GRAMPS.replace("MAR 1975", "31 FEB 1975"),
+            "contradiction": GRAMPS.replace("3 ADOP HUSB", "3 ADOP WIFE"),
+        }
+        cases["cycle"] = (
+            cases["cycle"]
+            .replace("1 NAME Maria /Sample/\n", "1 NAME Maria /Sample/\n1 FAMC @F2@\n")
+            .replace("1 NAME Kid /Sample/\n", "1 NAME Kid /Sample/\n1 FAMS @F2@\n")
+        )
+        for case, body in cases.items():
+            with self.subTest(case):
+                report = import_gedcom(document(body), self.user, accept_losses=True)
+                self.assertFalse(report.imported)
+                self.assertTrue(report.errors)
+                self.assertFalse(Person.objects.exists())
+                self.assertFalse(ChangeSet.objects.exists())
+        truncated = document(GRAMPS).removesuffix(b"0 TRLR\n")
+        self.assertTrue(import_gedcom(truncated, self.user).errors)
+
+    def test_commands_are_for_administrators_and_keep_exports_private(self) -> None:
+        User.objects.create_user("editor", role=User.Role.EDITOR)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tree.ged"
+            with self.assertRaises(CommandError):
+                call_command("export_gedcom", str(path), user="editor")
+            call_command("export_gedcom", str(path), user="administrator")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(FileExistsError):
+                call_command("export_gedcom", str(path), user="administrator")
+            path.write_bytes(document(GRAMPS))
+            output = StringIO()
+            call_command(
+                "import_gedcom",
+                str(path),
+                user="administrator",
+                dry_run=True,
+                stdout=output,
+                stderr=StringIO(),
+            )
+            self.assertIn("3 people", output.getvalue())
+            self.assertFalse(Person.objects.exists())

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block title %}{% trans "History" %}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>{% trans "History" %}</h1>
+</div>
+
+{% if rows %}
+<ol class="history-list">
+    {% for row in rows %}
+    <li class="history-entry">
+        <div class="history-main">
+            <div class="history-head">
+                <span class="history-user">{{ row.changeset.user }}</span>
+                <time class="history-time" datetime="{{ row.changeset.created_at|date:"c" }}">{{ row.changeset.created_at|date:"DATETIME_FORMAT" }}</time>
+                {% if row.changeset.undoes_id %}
+                <span class="muted">{% blocktrans with number=row.changeset.undoes_id %}Undo of #{{ number }}{% endblocktrans %}</span>
+                {% endif %}
+            </div>
+            <p class="history-summary">{{ row.summary }}</p>
+        </div>
+        {% if can_edit %}
+        <form method="post" action="{% url "main:history_undo" row.changeset.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="button button-quiet">{% trans "Undo" %}</button>
+        </form>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ol>
+{% if page.has_other_pages %}
+<nav class="pager" aria-label="{% trans "Pagination" %}">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">{% trans "Previous" %}</a>{% endif %}
+    <span>{% blocktrans with number=page.number total=page.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktrans %}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">{% trans "Next" %}</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<p class="empty">{% trans "No changes yet." %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,43 @@
+{
+    "healthchecks": {
+        "web": [
+            {
+                "type": "startup",
+                "name": "homepage",
+                "description": "Checking if the app responds to the / endpoint",
+                "path": "/",
+                "attempts": 3,
+                "httpHeaders": [
+                    {
+                        "name": "Host",
+                        "value": "localhost"
+                    }
+                ]
+            },
+            {
+                "type": "startup",
+                "name": "dependencies",
+                "description": "Checking the database and cache",
+                "path": "/health/",
+                "content": "ok",
+                "attempts": 3,
+                "httpHeaders": [
+                    {
+                        "name": "Host",
+                        "value": "localhost"
+                    }
+                ]
+            }
+        ]
+    },
+    "scripts": {
+        "dokku": {
+            "predeploy": "python /code/manage.py migrate --noinput"
+        }
+    },
+    "formation": {
+        "web": {
+            "quantity": 1
+        }
+    }
+}

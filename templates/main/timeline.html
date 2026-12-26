@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block title %}{% trans "Timeline" %}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>{% trans "Timeline" %}</h1>
+    <p class="muted">{% blocktrans count counter=event_count %}{{ counter }} event{% plural %}{{ counter }} events{% endblocktrans %}</p>
+</div>
+
+<form class="filter-form" method="get" action="{% url "main:timeline" %}">
+    <div class="filter-field">
+        <label for="timeline-person">{% trans "Person" %}</label>
+        <select id="timeline-person" name="person">
+            <option value="">{% trans "All people" %}</option>
+            {% for person in people %}
+            <option value="{{ person.pk }}"{% if person.pk == person_id %} selected{% endif %}>{{ person }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-field">
+        <label for="timeline-branch">{% trans "Branch" %}</label>
+        <select id="timeline-branch" name="branch">
+            <option value="">{% trans "All branches" %}</option>
+            {% for person in people %}
+            <option value="{{ person.pk }}"{% if person.pk == branch_id %} selected{% endif %}>{{ person }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="button">{% trans "Filter" %}</button>
+    {% if person_id or branch_id %}
+    <a class="button button-quiet" href="{% url "main:timeline" %}">{% trans "Clear" %}</a>
+    {% endif %}
+</form>
+
+{% if year_groups or undated_events %}
+<div class="timeline">
+    {% for group in year_groups %}
+    <section class="timeline-year">
+        <h2>{{ group.year }}</h2>
+        <ol class="timeline-events">
+            {% for row in group.events %}
+            <li class="timeline-event">
+                {% if row.date %}<div class="timeline-date">{{ row.date }}</div>{% endif %}
+                <div class="timeline-body">
+                    <div class="timeline-head">
+                        <span class="event-kind">{{ row.kind }}</span>
+                        <a href="{% url "main:person_detail" row.person.pk %}">{{ row.person }}</a>
+                    </div>
+                    {% if row.description %}<p class="timeline-description">{{ row.description }}</p>{% endif %}
+                    {% if row.place %}<p class="timeline-place">{{ row.place }}</p>{% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ol>
+    </section>
+    {% endfor %}
+
+    {% if undated_events %}
+    <section class="timeline-year timeline-undated">
+        <h2>{% trans "Undated events" %}</h2>
+        <ol class="timeline-events">
+            {% for row in undated_events %}
+            <li class="timeline-event{% if not row.date %} timeline-event-no-date{% endif %}">
+                {% if row.date %}<div class="timeline-date">{{ row.date }}</div>{% endif %}
+                <div class="timeline-body">
+                    <div class="timeline-head">
+                        <span class="event-kind">{{ row.kind }}</span>
+                        <a href="{% url "main:person_detail" row.person.pk %}">{{ row.person }}</a>
+                    </div>
+                    {% if row.description %}<p class="timeline-description">{{ row.description }}</p>{% endif %}
+                    {% if row.place %}<p class="timeline-place">{{ row.place }}</p>{% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ol>
+    </section>
+    {% endif %}
+</div>
+{% else %}
+<p class="empty">{% trans "No events." %}</p>
+{% endif %}
+{% endblock %}

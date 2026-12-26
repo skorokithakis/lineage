@@ -1,0 +1,173 @@
+"""Forms used by the family browser."""
+
+from django import forms
+from django.utils.translation import gettext_lazy as _
+
+from .models import LifeEvent, ParentChild, Partnership, Person
+
+SEX_CHOICES = [("", _("Not specified")), *Person.Sex.choices]
+
+
+class PersonForm(forms.ModelForm):
+    sex = forms.ChoiceField(label=_("Sex"), choices=SEX_CHOICES, required=False)
+
+    class Meta:
+        model = Person
+        fields = ("given_name", "surname", "sex")
+
+
+class LifeEventForm(forms.ModelForm):
+    class Meta:
+        model = LifeEvent
+        fields = (
+            "kind",
+            "description",
+            "place",
+            "year",
+            "month",
+            "day",
+            "date_text",
+        )
+
+
+class ParentChildRelativeForm(PersonForm):
+    kind = forms.ChoiceField(
+        label=_("Kind"),
+        choices=ParentChild.Kind.choices,
+        initial=ParentChild.Kind.BIOLOGICAL,
+    )
+
+
+class PartnershipRelativeForm(PersonForm):
+    kind = forms.ChoiceField(
+        label=_("Kind"),
+        choices=Partnership.Kind.choices,
+        initial=Partnership.Kind.MARRIAGE,
+    )
+    start_year = forms.IntegerField(
+        label=_("Start year"), required=False, min_value=1, max_value=9999
+    )
+    start_month = forms.IntegerField(
+        label=_("Start month"), required=False, min_value=1, max_value=12
+    )
+    start_day = forms.IntegerField(
+        label=_("Start day"), required=False, min_value=1, max_value=31
+    )
+    end_year = forms.IntegerField(
+        label=_("End year"), required=False, min_value=1, max_value=9999
+    )
+    end_month = forms.IntegerField(
+        label=_("End month"), required=False, min_value=1, max_value=12
+    )
+    end_day = forms.IntegerField(
+        label=_("End day"), required=False, min_value=1, max_value=31
+    )
+
+
+class ExistingPersonForm(forms.Form):
+    person = forms.ModelChoiceField(
+        queryset=Person.objects.none(), label=_("Existing person")
+    )
+
+    def __init__(
+        self,
+        *args: object,
+        exclude_pk: str | None = None,
+        **kwargs: object,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        queryset = Person.objects.all()
+        if exclude_pk is not None:
+            queryset = queryset.exclude(pk=exclude_pk)
+        person_field = self.fields["person"]
+        if isinstance(person_field, forms.ModelChoiceField):
+            person_field.queryset = queryset
+
+
+def _add_shared_parent_fields(
+    form: forms.Form, parent_links: list[ParentChild]
+) -> None:
+    for link in parent_links:
+        form.fields[f"parent_{link.pk}"] = forms.ChoiceField(
+            label=str(link.parent),
+            choices=[("", _("Not shared")), *ParentChild.Kind.choices],
+            required=False,
+            initial="",
+        )
+
+
+class SiblingForm(PersonForm):
+    def __init__(
+        self,
+        *args: object,
+        parent_links: list[ParentChild] | None = None,
+        **kwargs: object,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        _add_shared_parent_fields(self, parent_links or [])
+
+
+class ExistingSiblingForm(ExistingPersonForm):
+    def __init__(
+        self,
+        *args: object,
+        exclude_pk: str | None = None,
+        parent_links: list[ParentChild] | None = None,
+        **kwargs: object,
+    ) -> None:
+        super().__init__(*args, exclude_pk=exclude_pk, **kwargs)
+        _add_shared_parent_fields(self, parent_links or [])
+
+
+class ExistingParentChildForm(ExistingPersonForm):
+    kind = forms.ChoiceField(
+        label=_("Kind"),
+        choices=ParentChild.Kind.choices,
+        initial=ParentChild.Kind.BIOLOGICAL,
+    )
+
+
+class ExistingPartnershipForm(ExistingPersonForm):
+    kind = forms.ChoiceField(
+        label=_("Kind"),
+        choices=Partnership.Kind.choices,
+        initial=Partnership.Kind.MARRIAGE,
+    )
+    start_year = forms.IntegerField(
+        label=_("Start year"), required=False, min_value=1, max_value=9999
+    )
+    start_month = forms.IntegerField(
+        label=_("Start month"), required=False, min_value=1, max_value=12
+    )
+    start_day = forms.IntegerField(
+        label=_("Start day"), required=False, min_value=1, max_value=31
+    )
+    end_year = forms.IntegerField(
+        label=_("End year"), required=False, min_value=1, max_value=9999
+    )
+    end_month = forms.IntegerField(
+        label=_("End month"), required=False, min_value=1, max_value=12
+    )
+    end_day = forms.IntegerField(
+        label=_("End day"), required=False, min_value=1, max_value=31
+    )
+
+
+class ParentChildLinkForm(forms.ModelForm):
+    class Meta:
+        model = ParentChild
+        fields = ("kind",)
+
+
+class PartnershipEditForm(forms.ModelForm):
+    class Meta:
+        model = Partnership
+        fields = (
+            "kind",
+            "start_year",
+            "start_month",
+            "start_day",
+            "end_year",
+            "end_month",
+            "end_day",
+        )

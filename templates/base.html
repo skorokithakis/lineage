@@ -1,0 +1,58 @@
+{% load i18n static %}<!DOCTYPE html>
+{% get_current_language as language_code %}
+<html lang="{{ language_code }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} - Lineage</title>
+    <link href="{% static "css/main.css" %}" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="{% url "main:index" %}">Lineage</a>
+        {% if request.user.is_authenticated %}
+        <nav class="site-nav" aria-label="{% trans "Main" %}">
+            <a href="{% url "main:index" %}">{% trans "Tree" %}</a>
+            <a href="{% url "main:people" %}">{% trans "People" %}</a>
+            <a href="{% url "main:ancestry" %}">{% trans "Ancestry" %}</a>
+            <a href="{% url "main:relationships" %}">{% trans "Relationships" %}</a>
+            <a href="{% url "main:timeline" %}">{% trans "Timeline" %}</a>
+            <a href="{% url "main:history" %}">{% trans "History" %}</a>
+        </nav>
+        {% endif %}
+        <div class="site-tools">
+            <form class="language-form" method="post" action="{% url "main:set_language" %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <label class="visually-hidden" for="language-select">{% trans "Language" %}</label>
+                <select id="language-select" name="language">
+                    {% get_available_languages as languages %}
+                    {% for code, name in languages %}
+                    <option value="{{ code }}"{% if code == language_code %} selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="button button-quiet">{% trans "Change language" %}</button>
+            </form>
+            {% if request.user.is_authenticated %}
+            <form method="post" action="{% url "main:logout" %}">
+                {% csrf_token %}
+                <button type="submit" class="button button-quiet">{% trans "Sign out" %}</button>
+            </form>
+            {% endif %}
+        </div>
+    </header>
+    <main class="{% block main_class %}page{% endblock %}">
+        {% if messages %}
+        <ul class="messages" role="status">
+            {% for message in messages %}
+            <li class="message message-{{ message.tags }}">{{ message }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% block content %}
+        {% endblock %}
+    </main>
+    {% block scripts %}
+    {% endblock %}
+</body>
+</html>

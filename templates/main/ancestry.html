@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% load i18n static %}
+
+{% block title %}{% if person %}{{ person }} - {% trans "Ancestry" %}{% else %}{% trans "Ancestry" %}{% endif %}{% endblock %}
+
+{% block content %}
+{% if not person %}
+<div class="page-head">
+    <h1>{% trans "Ancestry" %}</h1>
+</div>
+<p class="empty">{% trans "No people yet." %}</p>
+{% else %}
+<nav class="breadcrumb" aria-label="{% trans "Breadcrumb" %}">
+    <a href="{% url "main:people" %}">&larr; {% trans "People" %}</a>
+</nav>
+
+<div class="view-head">
+    <h1>{{ person }}</h1>
+    <nav class="view-links" aria-label="{% trans "Profile views" %}">
+        <a href="{% url "main:person_detail" person.pk %}">{% trans "Profile" %}</a>
+        <a href="{% url "main:index" %}?person={{ person.pk }}">{% trans "Tree" %}</a>
+        <a href="{% url "main:timeline" %}?person={{ person.pk }}">{% trans "Timeline" %}</a>
+        <a href="{% url "main:relationships" %}?from={{ person.pk }}">{% trans "Relationships" %}</a>
+    </nav>
+</div>
+
+<section class="fan-section" aria-labelledby="ancestors-heading">
+    <div class="fan-head">
+        <h2 id="ancestors-heading">{% trans "Ancestors" %}</h2>
+        <div class="fan-legend">
+            <span><span class="fan-swatch fan-swatch-teal"></span>{% trans "First parent line" %}</span>
+            <span><span class="fan-swatch fan-swatch-blue"></span>{% trans "Second parent line" %}</span>
+        </div>
+    </div>
+    <p class="fan-note">{% trans "The fan shows up to four generations of ancestors." %}</p>
+    {% if fan.truncated %}
+    <p class="fan-warning">{% trans "Further ancestors beyond four generations are not shown." %}</p>
+    {% endif %}
+    {% if fan.omitted_parents %}
+    <p class="fan-warning">{% trans "Additional parents are not shown for:" %} {{ fan.omitted_parents|join:", " }}</p>
+    {% endif %}
+    <div class="fan-viewer" data-fan-viewer>
+        <div class="fan-controls" role="group" aria-label="{% trans "Fan controls" %}">
+            <button type="button" class="button button-quiet" data-fan-action="zoom-out" aria-label="{% trans "Zoom out" %}">−</button>
+            <button type="button" class="button button-quiet" data-fan-action="zoom-in" aria-label="{% trans "Zoom in" %}">+</button>
+            <button type="button" class="button button-quiet" data-fan-action="reset">{% trans "Reset view" %}</button>
+        </div>
+        <p class="fan-hint">{% trans "Drag to pan. Scroll or pinch to zoom." %}</p>
+        <div class="fan-viewport" tabindex="0" aria-label="{% trans "Ancestor fan" %}">
+            <div class="fan-stage">
+                <svg class="fan-svg" viewBox="0 0 {{ fan.size }} {{ fan.size }}" role="img" aria-label="{% trans "Ancestor fan" %}">
+                    <a href="{{ fan.center_url }}" class="fan-center-link" aria-label="{{ fan.center_title }}">
+                        <title>{{ fan.center_title }}</title>
+                        <circle class="fan-center" cx="{{ fan.center_x }}" cy="{{ fan.center_y }}" r="{{ fan.center_radius }}"></circle>
+                        {% for line in fan.center_lines %}
+                        <text class="fan-center-name" x="{{ fan.center_x }}" y="{{ line.y }}">{{ line.text }}</text>
+                        {% endfor %}
+                        {% if fan.center_dates %}
+                        <text class="fan-center-date" x="{{ fan.center_x }}" y="{{ fan.center_date_y }}">{{ fan.center_dates }}</text>
+                        {% endif %}
+                    </a>
+                    {% for sector in fan.sectors %}
+                    {% if sector.empty %}
+                    <path class="fan-empty fan-depth-{{ sector.depth }}" d="{{ sector.path }}"></path>
+                    {% else %}
+                    <a href="{{ sector.url }}" class="fan-link fan-branch-{{ sector.branch }} fan-depth-{{ sector.depth }}" aria-label="{{ sector.title }}">
+                        <title>{{ sector.title }}</title>
+                        <path d="{{ sector.path }}"></path>
+                        {% for line in sector.lines %}
+                        <text class="fan-label" x="{{ sector.x }}" y="{{ line.y }}">{{ line.text }}</text>
+                        {% endfor %}
+                        {% if sector.dates %}
+                        <text class="fan-date" x="{{ sector.x }}" y="{{ sector.date_y }}">{{ sector.dates }}</text>
+                        {% endif %}
+                    </a>
+                    {% endif %}
+                    {% endfor %}
+                </svg>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="descendant-section" aria-labelledby="descendants-heading">
+    <h2 id="descendants-heading">{% trans "Descendants" %}</h2>
+    <p class="view-note">{% trans "Descendants are shown up to five generations." %}</p>
+    {% if descendant_chart.node.children %}
+    <div class="descendant-chart">
+        {% include "main/_descendant_node.html" with node=descendant_chart.node root=True %}
+    </div>
+    {% if descendant_chart.truncated %}
+    <p class="view-warning">{% trans "Further descendants beyond five generations are not shown." %}</p>
+    {% endif %}
+    {% else %}
+    <p class="empty">{% trans "No descendants." %}</p>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if person %}
+<script src="{% static "js/fan.js" %}" defer></script>
+{% endif %}
+{% endblock %}

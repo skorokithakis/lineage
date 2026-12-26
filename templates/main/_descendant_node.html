@@ -1,0 +1,15 @@
+{% load i18n %}
+<div class="descendant-item">
+    <div class="descendant-node{% if root %} is-root{% endif %}">
+        <a href="{{ node.url }}">{{ node.name }}</a>
+        {% if node.dates %}<span class="descendant-dates">{{ node.dates }}</span>{% endif %}
+        {% if node.partners_text %}<span class="descendant-partners">{% trans "Partners" %}: {{ node.partners_text }}</span>{% endif %}
+    </div>
+    {% if node.children %}
+    <ul class="descendant-tree">
+        {% for child in node.children %}
+        <li>{% include "main/_descendant_node.html" with node=child root=False %}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>

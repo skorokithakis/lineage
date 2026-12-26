@@ -1,0 +1,734 @@
+msgid ""
+msgstr ""
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Viewer"
+msgstr "Αναγνώστης"
+
+msgid "Editor"
+msgstr "Συντάκτης"
+
+msgid "Administrator"
+msgstr "Διαχειριστής"
+
+msgid "role"
+msgstr "ρόλος"
+
+msgid "A day needs a month."
+msgstr "Η ημέρα χρειάζεται μήνα."
+
+msgid "A month needs a year or a day."
+msgstr "Ο μήνας χρειάζεται έτος ή ημέρα."
+
+msgid "This date does not exist."
+msgstr "Αυτή η ημερομηνία δεν υπάρχει."
+
+msgid "given name"
+msgstr "όνομα"
+
+msgid "surname"
+msgstr "επώνυμο"
+
+msgid "person"
+msgstr "άτομο"
+
+msgid "people"
+msgstr "άτομα"
+
+msgid "Unknown person"
+msgstr "Άγνωστο άτομο"
+
+msgid "Birth"
+msgstr "Γέννηση"
+
+msgid "Baptism"
+msgstr "Βάπτιση"
+
+msgid "Residence"
+msgstr "Κατοικία"
+
+msgid "Occupation"
+msgstr "Επάγγελμα"
+
+msgid "Death"
+msgstr "Θάνατος"
+
+msgid "Burial"
+msgstr "Ταφή"
+
+msgid "Other"
+msgstr "Άλλο"
+
+msgid "kind"
+msgstr "είδος"
+
+msgid "description"
+msgstr "περιγραφή"
+
+msgid "place"
+msgstr "τόπος"
+
+msgid "year"
+msgstr "έτος"
+
+msgid "month"
+msgstr "μήνας"
+
+msgid "day"
+msgstr "ημέρα"
+
+msgid "life event"
+msgstr "γεγονός ζωής"
+
+msgid "life events"
+msgstr "γεγονότα ζωής"
+
+msgid "This person already has an event of this kind."
+msgstr "Αυτό το άτομο έχει ήδη γεγονός αυτού του είδους."
+
+msgid "Marriage"
+msgstr "Γάμος"
+
+msgid "Partnership"
+msgstr "Σχέση"
+
+msgid "first partner"
+msgstr "πρώτος σύντροφος"
+
+msgid "second partner"
+msgstr "δεύτερος σύντροφος"
+
+msgid "start year"
+msgstr "έτος έναρξης"
+
+msgid "start month"
+msgstr "μήνας έναρξης"
+
+msgid "start day"
+msgstr "ημέρα έναρξης"
+
+msgid "end year"
+msgstr "έτος λήξης"
+
+msgid "end month"
+msgstr "μήνας λήξης"
+
+msgid "end day"
+msgstr "ημέρα λήξης"
+
+msgid "partnership"
+msgstr "σχέση συντρόφων"
+
+msgid "partnerships"
+msgstr "σχέσεις συντρόφων"
+
+msgid "A person cannot be their own partner."
+msgstr "Ένα άτομο δεν μπορεί να είναι σύντροφος του εαυτού του."
+
+msgid "A partnership cannot end before it starts."
+msgstr "Μια σχέση δεν μπορεί να λήξει πριν αρχίσει."
+
+msgid "Biological"
+msgstr "Βιολογική"
+
+msgid "Adoptive"
+msgstr "Θετή"
+
+msgid "parent"
+msgstr "γονέας"
+
+msgid "child"
+msgstr "παιδί"
+
+msgid "parent–child link"
+msgstr "σύνδεση γονέα–παιδιού"
+
+msgid "parent–child links"
+msgstr "συνδέσεις γονέων–παιδιών"
+
+msgid "These two people are already linked."
+msgstr "Αυτά τα δύο άτομα είναι ήδη συνδεδεμένα."
+
+msgid "A person cannot be their own ancestor."
+msgstr "Ένα άτομο δεν μπορεί να είναι πρόγονος του εαυτού του."
+
+msgid "A person cannot have more than two biological parents."
+msgstr "Ένα άτομο δεν μπορεί να έχει περισσότερους από δύο βιολογικούς γονείς."
+
+msgid "A biological ancestor must be born before a descendant."
+msgstr "Ένας βιολογικός πρόγονος πρέπει να έχει γεννηθεί πριν από τον απόγονο."
+
+msgid "user"
+msgstr "χρήστης"
+
+msgid "created at"
+msgstr "δημιουργήθηκε"
+
+msgid "undoes"
+msgstr "αναιρεί"
+
+msgid "change"
+msgstr "αλλαγή"
+
+msgid "editing history"
+msgstr "ιστορικό αλλαγών"
+
+msgid "record type"
+msgstr "τύπος εγγραφής"
+
+msgid "record ID"
+msgstr "αναγνωριστικό εγγραφής"
+
+msgid "before"
+msgstr "πριν"
+
+msgid "after"
+msgstr "μετά"
+
+msgid "changed record"
+msgstr "αλλαγμένη εγγραφή"
+
+msgid "changed records"
+msgstr "αλλαγμένες εγγραφές"
+
+msgid "Somebody else has changed this in the meantime."
+msgstr "Κάποιος άλλος το άλλαξε στο μεταξύ."
+
+msgid "This cannot be undone because of later changes to the same records."
+msgstr "Δεν μπορεί να αναιρεθεί λόγω μεταγενέστερων αλλαγών στις ίδιες εγγραφές."
+
+msgid "Undo selected changes"
+msgstr "Αναίρεση επιλεγμένων αλλαγών"
+
+msgid "Undone."
+msgstr "Αναιρέθηκε."
+
+msgid "Home"
+msgstr "Αρχική"
+
+msgid "Hello!"
+msgstr "Γεια σας!"
+
+msgid "Male"
+msgstr "Άρρεν"
+
+msgid "Female"
+msgstr "Θήλυ"
+
+msgid "sex"
+msgstr "φύλο"
+
+msgid "Main"
+msgstr "Κύριο"
+
+msgid "People"
+msgstr "Άτομα"
+
+msgid "History"
+msgstr "Ιστορικό"
+
+msgid "Language"
+msgstr "Γλώσσα"
+
+msgid "Change language"
+msgstr "Αλλαγή γλώσσας"
+
+msgid "Sign out"
+msgstr "Αποσύνδεση"
+
+msgid "Sign in"
+msgstr "Σύνδεση"
+
+msgid "Search by name"
+msgstr "Αναζήτηση με όνομα"
+
+msgid "Search"
+msgstr "Αναζήτηση"
+
+msgid "Clear"
+msgstr "Καθαρισμός"
+
+msgid "Add person"
+msgstr "Προσθήκη ατόμου"
+
+msgid "Add"
+msgstr "Προσθήκη"
+
+msgid "No people match your search."
+msgstr "Κανένα άτομο δεν ταιριάζει με την αναζήτηση."
+
+msgid "No people yet."
+msgstr "Δεν υπάρχουν άτομα ακόμα."
+
+msgid "%(counter)s match"
+msgid_plural "%(counter)s matches"
+msgstr[0] "%(counter)s αποτέλεσμα"
+msgstr[1] "%(counter)s αποτελέσματα"
+
+msgid "Breadcrumb"
+msgstr "Διαδρομή"
+
+msgid "Born"
+msgstr "Γεννήθηκε"
+
+msgid "Died"
+msgstr "Πέθανε"
+
+msgid "Sex"
+msgstr "Φύλο"
+
+msgid "Edit person"
+msgstr "Επεξεργασία ατόμου"
+
+msgid "Save"
+msgstr "Αποθήκευση"
+
+msgid "Relatives"
+msgstr "Συγγενείς"
+
+msgid "Parents"
+msgstr "Γονείς"
+
+msgid "Siblings"
+msgstr "Αδέλφια"
+
+msgid "Partners"
+msgstr "Σύντροφοι"
+
+msgid "Children"
+msgstr "Παιδιά"
+
+msgid "None"
+msgstr "Κανένα"
+
+msgid "Add parent"
+msgstr "Προσθήκη γονέα"
+
+msgid "Add partner"
+msgstr "Προσθήκη συντρόφου"
+
+msgid "Add child"
+msgstr "Προσθήκη παιδιού"
+
+msgid "Life events"
+msgstr "Γεγονότα ζωής"
+
+msgid "No life events."
+msgstr "Δεν υπάρχουν γεγονότα ζωής."
+
+msgid "Edit"
+msgstr "Επεξεργασία"
+
+msgid "Delete"
+msgstr "Διαγραφή"
+
+msgid "Add life event"
+msgstr "Προσθήκη γεγονότος ζωής"
+
+msgid "Not specified"
+msgstr "Δεν αναφέρεται"
+
+msgid "Undo of #%(number)s"
+msgstr "Αναίρεση #%(number)s"
+
+msgid "Undo"
+msgstr "Αναίρεση"
+
+msgid "Pagination"
+msgstr "Σελιδοποίηση"
+
+msgid "Previous"
+msgstr "Προηγούμενη"
+
+msgid "Next"
+msgstr "Επόμενη"
+
+msgid "Page %(number)s of %(total)s"
+msgstr "Σελίδα %(number)s από %(total)s"
+
+msgid "No changes yet."
+msgstr "Δεν υπάρχουν αλλαγές ακόμα."
+
+msgid "Added"
+msgstr "Προσθήκες"
+
+msgid "Changed"
+msgstr "Αλλαγές"
+
+msgid "Deleted"
+msgstr "Διαγραφές"
+
+msgid "%(label)s: %(records)s"
+msgstr "%(label)s: %(records)s"
+
+msgid "Saved."
+msgstr "Αποθηκεύτηκε."
+
+msgid "Added."
+msgstr "Προστέθηκε."
+
+msgid "Deleted."
+msgstr "Διαγράφηκε."
+
+msgid "No changes."
+msgstr "Καμία αλλαγή."
+
+msgid "Kind"
+msgstr "Είδος"
+
+msgid "Start year"
+msgstr "Έτος έναρξης"
+
+msgid "Start month"
+msgstr "Μήνας έναρξης"
+
+msgid "Start day"
+msgstr "Ημέρα έναρξης"
+
+msgid "End year"
+msgstr "Έτος λήξης"
+
+msgid "End month"
+msgstr "Μήνας λήξης"
+
+msgid "End day"
+msgstr "Ημέρα λήξης"
+
+msgid "Add sibling"
+msgstr "Προσθήκη αδελφού"
+
+msgid "Add a parent first."
+msgstr "Προσθέστε πρώτα έναν γονέα."
+
+msgid "Tree"
+msgstr "Δέντρο"
+
+msgid "Family tree"
+msgstr "Οικογενειακό δέντρο"
+
+msgid "Search people"
+msgstr "Αναζήτηση ατόμων"
+
+msgid "Canvas controls"
+msgstr "Χειριστήρια καμβά"
+
+msgid "Zoom out"
+msgstr "Σμίκρυνση"
+
+msgid "Zoom in"
+msgstr "Μεγέθυνση"
+
+msgid "Reset view"
+msgstr "Επαναφορά προβολής"
+
+msgid "Refocus"
+msgstr "Επαναφορά κέντρου"
+
+msgid "Drag to pan. Scroll or pinch to zoom."
+msgstr "Σύρετε για μετακίνηση. Κυλίστε ή τσιμπήστε για μεγέθυνση."
+
+msgid "Person"
+msgstr "Άτομο"
+
+msgid "Show parents"
+msgstr "Εμφάνιση γονέων"
+
+msgid "Hide parents"
+msgstr "Απόκρυψη γονέων"
+
+msgid "Show children"
+msgstr "Εμφάνιση παιδιών"
+
+msgid "Hide children"
+msgstr "Απόκρυψη παιδιών"
+
+msgid "No matches."
+msgstr "Δεν βρέθηκαν αποτελέσματα."
+
+msgid "Ancestry"
+msgstr "Καταγωγή"
+
+msgid "Relationships"
+msgstr "Σχέσεις"
+
+msgid "Timeline"
+msgstr "Χρονολόγιο"
+
+msgid "Profile views"
+msgstr "Προβολές ατόμου"
+
+msgid "Profile"
+msgstr "Προφίλ"
+
+msgid "Ancestors"
+msgstr "Πρόγονοι"
+
+msgid "First parent line"
+msgstr "Πρώτη γονική γραμμή"
+
+msgid "Second parent line"
+msgstr "Δεύτερη γονική γραμμή"
+
+msgid "Ancestor fan"
+msgstr "Ακτινωτό διάγραμμα προγόνων"
+
+msgid "Descendants"
+msgstr "Απόγονοι"
+
+msgid "Further generations are not shown."
+msgstr "Περαιτέρω γενιές δεν εμφανίζονται."
+
+msgid "No descendants."
+msgstr "Δεν υπάρχουν απόγονοι."
+
+msgid "From"
+msgstr "Από"
+
+msgid "To"
+msgstr "Προς"
+
+msgid "Select a person"
+msgstr "Επιλέξτε άτομο"
+
+msgid "Find relationship"
+msgstr "Εύρεση σχέσης"
+
+msgid "Relationship path"
+msgstr "Διαδρομή σχέσης"
+
+msgid "Show in tree"
+msgstr "Εμφάνιση στο δέντρο"
+
+msgid "%(counter)s event"
+msgid_plural "%(counter)s events"
+msgstr[0] "%(counter)s γεγονός"
+msgstr[1] "%(counter)s γεγονότα"
+
+msgid "All people"
+msgstr "Όλα τα άτομα"
+
+msgid "Branch"
+msgstr "Κλάδος"
+
+msgid "All branches"
+msgstr "Όλοι οι κλάδοι"
+
+msgid "Filter"
+msgstr "Φιλτράρισμα"
+
+msgid "Undated events"
+msgstr "Γεγονότα χωρίς ημερομηνία"
+
+msgid "No events."
+msgstr "Δεν υπάρχουν γεγονότα."
+
+msgid "%(target)s is the same person as %(source)s."
+msgstr "%(target)s είναι το ίδιο άτομο με %(source)s."
+
+msgid "No relationship was found between %(source)s and %(target)s."
+msgstr "Δεν βρέθηκε σχέση μεταξύ %(source)s και %(target)s."
+
+msgid "%(target)s is related to %(source)s."
+msgstr "%(target)s σχετίζεται με %(source)s."
+
+msgid "%(target)s is %(relation)s of %(source)s."
+msgstr "%(target)s είναι %(relation)s του/της %(source)s."
+
+msgid "the father"
+msgstr "ο πατέρας"
+
+msgid "the mother"
+msgstr "η μητέρα"
+
+msgid "the parent"
+msgstr "ο γονέας"
+
+msgid "the grandfather"
+msgstr "ο παππούς"
+
+msgid "the grandmother"
+msgstr "η γιαγιά"
+
+msgid "the grandparent"
+msgstr "ο παππούς ή η γιαγιά"
+
+msgid "the great-grandfather"
+msgstr "ο προπάππους"
+
+msgid "the great-grandmother"
+msgstr "η προγιαγιά"
+
+msgid "the great-grandparent"
+msgstr "ο προπάππους ή η προγιαγιά"
+
+msgid "the great-great-grandfather"
+msgstr "ο προπροπάππους"
+
+msgid "the great-great-grandmother"
+msgstr "η προπρογιαγιά"
+
+msgid "the great-great-grandparent"
+msgstr "ο προπροπάππους ή η προπρογιαγιά"
+
+msgid "the ancestor"
+msgstr "ο πρόγονος"
+
+msgid "the son"
+msgstr "ο γιος"
+
+msgid "the daughter"
+msgstr "η κόρη"
+
+msgid "the child"
+msgstr "το παιδί"
+
+msgid "the grandson"
+msgstr "ο εγγονός"
+
+msgid "the granddaughter"
+msgstr "η εγγονή"
+
+msgid "the grandchild"
+msgstr "το εγγόνι"
+
+msgid "the great-grandson"
+msgstr "ο δισέγγονος"
+
+msgid "the great-granddaughter"
+msgstr "η δισεγγονή"
+
+msgid "the great-grandchild"
+msgstr "το δισέγγονο"
+
+msgid "the great-great-grandson"
+msgstr "ο τρισέγγονος"
+
+msgid "the great-great-granddaughter"
+msgstr "η τρισεγγονή"
+
+msgid "the great-great-grandchild"
+msgstr "το τρισέγγονο"
+
+msgid "the descendant"
+msgstr "ο απόγονος"
+
+msgid "the brother"
+msgstr "ο αδελφός"
+
+msgid "the sister"
+msgstr "η αδελφή"
+
+msgid "the sibling"
+msgstr "ο αδελφός ή η αδελφή"
+
+msgid "the uncle"
+msgstr "ο θείος"
+
+msgid "the aunt"
+msgstr "η θεία"
+
+msgid "the aunt or uncle"
+msgstr "η θεία ή ο θείος"
+
+msgid "the nephew"
+msgstr "ο ανιψιός"
+
+msgid "the niece"
+msgstr "η ανιψιά"
+
+msgid "the nephew or niece"
+msgstr "ο ανιψιός ή η ανιψιά"
+
+msgid "the cousin"
+msgstr "ο ξάδελφος ή η ξαδέλφη"
+
+msgid "the husband"
+msgstr "ο σύζυγος"
+
+msgid "the wife"
+msgstr "η σύζυγος"
+
+msgid "the spouse"
+msgstr "ο/η σύζυγος"
+
+msgid "the partner"
+msgstr "ο/η σύντροφος"
+
+msgid "the co-parent"
+msgstr "ο/η συνγονέας"
+
+msgid "spouse"
+msgstr "σύζυγος"
+
+msgid "partner"
+msgstr "σύντροφος"
+
+msgid "The fan shows up to four generations of ancestors."
+msgstr "Το διάγραμμα εμφανίζει έως τέσσερις γενιές προγόνων."
+
+msgid "Further ancestors beyond four generations are not shown."
+msgstr "Περαιτέρω πρόγονοι πέρα από τέσσερις γενιές δεν εμφανίζονται."
+
+msgid "Additional parents are not shown for:"
+msgstr "Επιπλέον γονείς δεν εμφανίζονται για:"
+
+msgid "Descendants are shown up to five generations."
+msgstr "Οι απόγονοι εμφανίζονται έως πέντε γενιές."
+
+msgid "Further descendants beyond five generations are not shown."
+msgstr "Περαιτέρω απόγονοι πέρα από πέντε γενιές δεν εμφανίζονται."
+
+msgid "date as written"
+msgstr "ημερομηνία όπως γράφτηκε"
+
+msgid "Enter either a date or a date as written, not both."
+msgstr "Συμπληρώστε είτε ημερομηνία είτε ημερομηνία όπως γράφτηκε, όχι και τα δύο."
+
+msgid "Existing person"
+msgstr "Υπάρχον άτομο"
+
+msgid "Link existing parent"
+msgstr "Σύνδεση υπάρχοντος γονέα"
+
+msgid "Link existing child"
+msgstr "Σύνδεση υπάρχοντος παιδιού"
+
+msgid "Link existing sibling"
+msgstr "Σύνδεση υπάρχοντος αδελφού"
+
+msgid "Link existing partner"
+msgstr "Σύνδεση υπάρχοντος συντρόφου"
+
+msgid "Link"
+msgstr "Σύνδεση"
+
+msgid "Linked."
+msgstr "Συνδέθηκε."
+
+msgid "Personal info"
+msgstr "Προσωπικά στοιχεία"
+
+msgid "Permissions"
+msgstr "Δικαιώματα"
+
+msgid "Important dates"
+msgstr "Σημαντικές ημερομηνίες"
+
+msgid "Fan controls"
+msgstr "Χειριστήρια διαγράμματος"
+
+msgid "Could not load profile."
+msgstr "Δεν ήταν δυνατή η φόρτωση του προφίλ."
+
+msgid "Retry"
+msgstr "Νέα προσπάθεια"
+
+msgid "Not shared"
+msgstr "Δεν μοιράζεται"
+
+msgid "Select at least one shared parent."
+msgstr "Επιλέξτε τουλάχιστον έναν κοινό γονέα."
