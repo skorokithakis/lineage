@@ -222,9 +222,8 @@ Harbormaster uses `docker-compose.harbormaster.yml`, which runs the production i
 
 - `SECRET_KEY`
 - `ALLOWED_HOSTS`: comma-separated host names. `localhost` is always added.
-- `POSTGRES_PASSWORD`: also used in the `DATABASE_URL` and passed to the database service. It goes into the URL unescaped, so use only URL-safe characters, for example `openssl rand -hex 32`.
 
-The compose file supplies `DATABASE_URL` and `REDIS_URL` itself and keeps the PostgreSQL data in a plain named volume, so `manage_volumes: true` in the Harbormaster app entry makes Harbormaster back it with a host directory. Create the first administrator with:
+The compose file supplies `DATABASE_URL` and `REDIS_URL` itself. The database password is a fixed value, because the database publishes no port. The PostgreSQL data is in a plain named volume, so `manage_volumes: true` in the Harbormaster app entry makes Harbormaster back it with a host directory. Create the first administrator with:
 
 ```bash
 docker compose -f docker-compose.harbormaster.yml exec main ./manage.py createsuperuser
